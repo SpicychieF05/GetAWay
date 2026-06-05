@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useWebRTC } from "@/hooks/useWebRTC";
 import { VideoElement } from "./VideoElement";
@@ -37,6 +37,7 @@ export function InterviewerView({ roomId }: { roomId: string }) {
   } = useWebRTC(roomId, "interviewer");
 
   const [screenShare, setScreenShare] = useState(false);
+  const screenTrackRef = useRef<MediaStreamTrack | null>(null);
   const [trustScore, setTrustScore] = useState(95);
 
   // Simulate trust score shifting
@@ -65,11 +66,57 @@ export function InterviewerView({ roomId }: { roomId: string }) {
   };
 
   const handleLeave = async () => {
+    // Stop screen share if active
+    screenTrackRef.current?.stop();
     hangup();
     await cleanupSignal();
     toast("Leaving room...");
     setTimeout(() => router.push("/recruiter/sessions"), 1000);
   };
+
+  const toggleScreenShare = async () => {
+    if (screenShare) {
+      // Stop sharing
+      screenTrackRef.current?.stop();
+      screenTrackRef.current = null;
+      setScreenShare(false);
+      return;
+    }
+    try {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const track = displayStream.getVideoTracks()[0];
+      screenTrackRef.current = track;
+      setScreenShare(true);
+      // Auto-reset when user clicks "Stop sharing" in the browser
+      track.onended = () => {
+        screenTrackRef.current = null;
+        setScreenShare(false);
+      };
+    } catch {
+      // User cancelled or permission denied — silently ignore
+    }
+  };
+
+  if (connectionState === "failed") {
+    return (
+      <div className="w-full min-h-screen bg-background flex flex-col items-center justify-center p-4">
+        <div className="glass-panel border-destructive/20 bg-destructive/5 p-10 rounded-2xl text-center max-w-md space-y-6">
+          <div className="w-16 h-16 rounded-full bg-destructive/20 flex items-center justify-center mx-auto">
+            <AlertCircle className="w-8 h-8 text-destructive" />
+          </div>
+          <div>
+            <h2 className="text-2xl font-semibold">Connection Failed</h2>
+            <p className="text-muted-foreground mt-2">
+              Could not connect to the candidate. Check your network or ask the candidate to refresh.
+            </p>
+          </div>
+          <Button onClick={() => window.location.reload()} className="w-full gap-2">
+            Retry Connection
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full min-h-screen bg-background flex flex-col items-center justify-center p-4">
@@ -226,7 +273,7 @@ export function InterviewerView({ roomId }: { roomId: string }) {
             variant={screenShare ? "default" : "secondary"}
             size="icon"
             className={`h-12 w-12 rounded-full ${screenShare ? "bg-primary text-primary-foreground shadow-[0_0_15px_rgba(16,185,129,0.4)]" : ""}`}
-            onClick={() => setScreenShare((p) => !p)}
+            onClick={toggleScreenShare}
           >
             <MonitorUp className="h-5 w-5" />
           </Button>

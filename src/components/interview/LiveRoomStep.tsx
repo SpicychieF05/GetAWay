@@ -65,6 +65,25 @@ export function LiveRoomStep({ roomId }: { roomId: string }) {
     );
   }
 
+  if (connectionState === "failed") {
+    return (
+      <div className="flex flex-col items-center justify-center space-y-6 text-center p-8 glass-panel max-w-md animate-in zoom-in-95 duration-500">
+        <div className="w-16 h-16 rounded-full bg-destructive/20 flex items-center justify-center">
+          <AlertTriangle className="w-8 h-8 text-destructive" />
+        </div>
+        <div>
+          <h2 className="text-2xl font-semibold">Connection Failed</h2>
+          <p className="text-muted-foreground mt-2">
+            Could not establish a peer-to-peer connection. This can happen with strict firewalls or VPNs. Try refreshing or switching to a different network.
+          </p>
+        </div>
+        <Button onClick={() => window.location.reload()} className="w-full gap-2">
+          <RefreshCcw className="w-4 h-4" /> Retry
+        </Button>
+      </div>
+    );
+  }
+
   // Show remote stream as soon as it has tracks (don't gate on "connected" label)
   const hasRemoteVideo = remoteStream && remoteStream.getTracks().length > 0;
 

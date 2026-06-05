@@ -27,8 +27,10 @@ export default function InitializePage() {
     }, 1200);
   };
 
-  const candidateLink = currentRoomId ? `${window.location.origin}/interview/${currentRoomId}?view=candidate` : "";
-  const interviewerLink = currentRoomId ? `${window.location.origin}/interview/${currentRoomId}?view=interviewer` : "";
+  // Computed inside component body (never at module level) — window only exists in browser
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const candidateLink = currentRoomId ? `${origin}/interview/${currentRoomId}` : "";
+  const interviewerLink = currentRoomId ? `${origin}/interview/${currentRoomId}?view=interviewer` : "";
 
   const copyToClipboard = (text: string, type: string) => {
     navigator.clipboard.writeText(text);

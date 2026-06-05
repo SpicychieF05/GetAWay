@@ -1,12 +1,12 @@
 import type { NextConfig } from "next";
+import path from "path";
+
+const nextThemesStub = path.resolve("./src/lib/next-themes-stub.ts");
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // Produce a standalone output which can be helpful for deployments
   output: "standalone",
-  // Cache static image/font assets long-term; JS/CSS chunks are handled by
-  // Next.js's built-in content-hash cache-busting — do NOT set immutable on them
-  // or browsers will cache stale module graphs across deploys.
+
   async headers() {
     return [
       {
@@ -19,6 +19,24 @@ const nextConfig: NextConfig = {
         ],
       },
     ];
+  },
+
+
+  turbopack: {
+    resolveAlias: {
+      "next-themes": nextThemesStub,
+      "next-themes/dist/index.mjs": nextThemesStub,
+    },
+  },
+
+  // ── Webpack (production build & jest): same alias
+  webpack(config) {
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      "next-themes": nextThemesStub,
+      "next-themes/dist/index.mjs": nextThemesStub,
+    };
+    return config;
   },
 };
 

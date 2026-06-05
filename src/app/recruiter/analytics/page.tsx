@@ -79,8 +79,8 @@ export default function AnalyticsPage() {
             <p className="text-xl font-bold font-mono">
               {totalRooms > 0
                 ? Object.values(rooms).sort(
-                    (a, b) => b.createdAt - a.createdAt
-                  )[0].roomId
+                  (a, b) => b.createdAt - a.createdAt
+                )[0].roomId
                 : "—"}
             </p>
           </CardContent>

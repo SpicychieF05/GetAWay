@@ -7,7 +7,8 @@ import { Users, Video, Clock } from "lucide-react";
 export default function OverviewPage() {
   const rooms = useMockStore(state => state.rooms);
   const totalRooms = Object.keys(rooms).length;
-  
+  const candidatesOnboarded = Object.values(rooms).filter(r => r.candidate).length;
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div>
@@ -26,18 +27,18 @@ export default function OverviewPage() {
             <p className="text-xs text-muted-foreground mt-1">Active and past sessions</p>
           </CardContent>
         </Card>
-        
+
         <Card className="glass-panel-hover bg-card/50 border-white/10">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Candidates</CardTitle>
             <Users className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">{totalRooms}</div>
+            <div className="text-3xl font-bold">{candidatesOnboarded}</div>
             <p className="text-xs text-muted-foreground mt-1">Invited to process</p>
           </CardContent>
         </Card>
-        
+
         <Card className="glass-panel-hover bg-card/50 border-white/10">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Avg. Duration</CardTitle>
