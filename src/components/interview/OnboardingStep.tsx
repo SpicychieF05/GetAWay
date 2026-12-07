@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { useMockStore } from "@/store/mockStore";
+import { useLocalWorkspace } from "@/store/localWorkspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export function OnboardingStep({ roomId, onNext }: { roomId: string; onNext: () => void }) {
-  const updateCandidate = useMockStore((state) => state.updateCandidate);
+  const updateCandidate = useLocalWorkspace((state) => state.updateCandidate);
   const [error, setError] = useState("");
 
   return (
@@ -25,6 +25,7 @@ export function OnboardingStep({ roomId, onNext }: { roomId: string; onNext: () 
       }}
     >
       <h2 className="text-xl font-medium tracking-tight">Your details</h2>
+      <p className="text-muted-foreground">Local preview. Use sample details only.</p>
       <label className="grid gap-2" htmlFor="name">
         Full name
         <Input id="name" name="name" autoComplete="name" required />

@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, use, useState } from "react";
+import { useMemo, use } from "react";
 import { Brand, RoomId } from "@/components/Brand";
-import { useMockStore } from "@/store/mockStore";
+import { useLocalWorkspace } from "@/store/localWorkspace";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Download, ArrowLeft, Loader2, FileX } from "lucide-react";
+import { Download, ArrowLeft, FileX } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 
@@ -24,9 +24,7 @@ type TimelineItem = { time: string; event: string; type: "info" | "success" | "w
 
 export default function ReportPage({ params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = use(params);
-  const rooms = useMockStore((state) => state.rooms);
-  const [isExporting, setIsExporting] = useState(false);
-
+  const rooms = useLocalWorkspace((state) => state.rooms);
   const room = rooms[roomId];
 
   // Only room creation has a timestamp in the local session store.
@@ -79,8 +77,6 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
   // Derive alert count from real session alerts
   const alertCount = room?.sessions.reduce((sum, s) => sum + s.alerts.length, 0) ?? 0;
 
-  // Trust score: starts at 100, drops 5pts per alert
-  const trustScore = Math.max(0, 100 - alertCount * 5);
   if (!room) {
     return (
       <main className="grid min-h-dvh place-items-center p-4">
@@ -103,30 +99,25 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
   const candidate = room.candidate;
 
   const handleExport = () => {
-    setIsExporting(true);
-    setTimeout(() => {
-      setIsExporting(false);
-      const reportData = {
-        roomId,
-        candidate: candidate ?? null,
-        timeline,
-        alertCount,
-        trustScore,
-        generatedAt: new Date().toISOString(),
-      };
+    const reportData = {
+      roomId,
+      candidate: candidate ?? null,
+      timeline,
+      alertCount,
+      generatedAt: new Date().toISOString(),
+    };
 
-      const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `getaway-report-${roomId}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+    const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `getaway-report-${roomId}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
 
-      toast.success("Report exported");
-    }, 1500);
+    toast.success("Report exported");
   };
 
   return (
@@ -146,9 +137,9 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
           <h1 className="page-title">Session report</h1>
           <RoomId id={roomId} />
         </div>
-        <Button onClick={handleExport} disabled={isExporting}>
-          {isExporting ? <Loader2 className="animate-spin" /> : <Download />}
-          {isExporting ? "Exporting…" : "Export JSON"}
+        <Button onClick={handleExport}>
+          <Download />
+          Export JSON
         </Button>
       </div>
       <div className="grid items-start gap-6 md:grid-cols-[1fr_2fr]">
@@ -160,17 +151,6 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
                 <h3 className="font-medium">{candidate.name}</h3>
                 <p className="mt-1 text-muted-foreground">{candidate.role}</p>
                 <p className="mt-1 text-muted-foreground">{candidate.email}</p>
-              </div>
-              <div className="space-y-3 border-t pt-5">
-                <p className="flex items-center justify-between gap-2">
-                  Trust score <span className="text-xl font-medium">{trustScore}%</span>
-                </p>
-                <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-secondary">
-                  <div className="h-full bg-primary" style={{ width: `${trustScore}%` }} />
-                </div>
-                <p className="text-xs leading-5 text-muted-foreground">
-                  Calculated from saved alerts, with 5 points deducted per alert
-                </p>
               </div>
             </>
           ) : (
@@ -189,7 +169,9 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
                 )}
               </ul>
             ) : (
-              <p className="description">No alerts recorded in this session</p>
+              <p className="description">
+                No saved alerts. Automated monitoring is unavailable in this preview.
+              </p>
             )}
           </section>
           <section className="panel p-6">

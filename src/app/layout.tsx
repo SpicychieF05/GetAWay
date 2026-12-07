@@ -8,7 +8,7 @@ const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "GetAWay",
-  description: "AI-proctored interview workspace by GetAWay",
+  description: "GetAWay technical interview workspace",
 };
 
 export default function RootLayout({

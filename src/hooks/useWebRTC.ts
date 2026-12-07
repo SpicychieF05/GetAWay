@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { getClientDb } from "@/lib/firebase/client";
+import { getClientDb, localSignalingEnabled } from "@/lib/firebase/client";
 import {
   doc,
   collection,
@@ -11,10 +11,10 @@ import {
   updateDoc,
   deleteDoc,
   getDocs,
-  getDoc,
 } from "firebase/firestore";
 
 export type ConnectionState =
+  | "unconfigured"
   | "idle"
   | "requesting-media"
   | "waiting"
@@ -25,42 +25,10 @@ export type ConnectionState =
 
 export type Role = "interviewer" | "candidate";
 
-/* ─────────────────────────────────────────────────────────────────
-   ICE configuration
-   Uses multiple STUN servers + several free TURN relays so the call
-   works on different networks / behind symmetric NAT.
-───────────────────────────────────────────────────────────────── */
-const ICE_SERVERS: RTCConfiguration = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-    { urls: "stun:stun2.l.google.com:19302" },
-    { urls: "stun:stun3.l.google.com:19302" },
-    // Metered free TURN relay
-    {
-      urls: "turn:openrelay.metered.ca:80",
-      username: "openrelayproject",
-      credential: "openrelayproject",
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443",
-      username: "openrelayproject",
-      credential: "openrelayproject",
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443?transport=tcp",
-      username: "openrelayproject",
-      credential: "openrelayproject",
-    },
-  ],
-  iceCandidatePoolSize: 10,
-};
+// The preview connects two tabs on the same device.
+const ICE_SERVERS: RTCConfiguration = { iceServers: [] };
 
-/* ─────────────────────────────────────────────────────────────────
-   Firestore path helpers
-───────────────────────────────────────────────────────────────── */
-const signalPath = (roomId: string) =>
-  doc(getClientDb(), "webrtc", roomId, "signal", "data");
+const signalPath = (roomId: string) => doc(getClientDb(), "webrtc", roomId, "signal", "data");
 const callerPath = (roomId: string) =>
   collection(getClientDb(), "webrtc", roomId, "callerCandidates");
 const calleePath = (roomId: string) =>
@@ -72,8 +40,7 @@ const calleePath = (roomId: string) =>
 export function useWebRTC(roomId: string, role: Role) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
-  const [connectionState, setConnectionState] =
-    useState<ConnectionState>("idle");
+  const [connectionState, setConnectionState] = useState<ConnectionState>("idle");
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
 
@@ -115,16 +82,12 @@ export function useWebRTC(roomId: string, role: Role) {
   }, []);
 
   const toggleMic = useCallback(() => {
-    localStreamRef.current
-      ?.getAudioTracks()
-      .forEach((t) => (t.enabled = !t.enabled));
+    localStreamRef.current?.getAudioTracks().forEach((t) => (t.enabled = !t.enabled));
     setMicOn((p) => !p);
   }, []);
 
   const toggleCam = useCallback(() => {
-    localStreamRef.current
-      ?.getVideoTracks()
-      .forEach((t) => (t.enabled = !t.enabled));
+    localStreamRef.current?.getVideoTracks().forEach((t) => (t.enabled = !t.enabled));
     setCamOn((p) => !p);
   }, []);
 
@@ -133,11 +96,7 @@ export function useWebRTC(roomId: string, role: Role) {
     let cancelled = false;
     const pendingCandidates: RTCIceCandidateInit[] = [];
 
-    const addIceSafely = async (
-      pc: RTCPeerConnection,
-      data: RTCIceCandidateInit,
-      id: string
-    ) => {
+    const addIceSafely = async (pc: RTCPeerConnection, data: RTCIceCandidateInit, id: string) => {
       if (processedIds.current.has(id)) return;
       processedIds.current.add(id);
 
@@ -167,11 +126,12 @@ export function useWebRTC(roomId: string, role: Role) {
     };
 
     const start = async () => {
+      if (!localSignalingEnabled()) {
+        setConnectionState("unconfigured");
+        return;
+      }
       try {
-        if (
-          !navigator.mediaDevices?.getUserMedia ||
-          !window.RTCPeerConnection
-        ) {
+        if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
           setConnectionState("failed");
           return;
         }
@@ -202,7 +162,12 @@ export function useWebRTC(roomId: string, role: Role) {
         /* ── 4. Remote track handler — creates a NEW MediaStream so React
                  detects the reference change and re-renders the video element */
         pc.ontrack = (e) => {
-          console.log("[WebRTC] ontrack fired, streams:", e.streams.length, "track kind:", e.track.kind);
+          console.log(
+            "[WebRTC] ontrack fired, streams:",
+            e.streams.length,
+            "track kind:",
+            e.track.kind,
+          );
           // Build a brand-new MediaStream from incoming tracks so React sees the change
           const newRemote = new MediaStream();
           if (e.streams && e.streams[0]) {
@@ -271,19 +236,24 @@ export function useWebRTC(roomId: string, role: Role) {
             answer: null,
             createdAt: Date.now(),
           });
-          console.log("[WebRTC][Interviewer] Offer written to Firestore at webrtc/" + roomId + "/signal/data");
+          console.log(
+            "[WebRTC][Interviewer] Offer written to Firestore at webrtc/" + roomId + "/signal/data",
+          );
 
           // Listen for candidate's answer
           const unsubAnswer = onSnapshot(
             sigRef,
             async (snap) => {
               const data = snap.data();
-              console.log("[WebRTC][Interviewer] Signal doc update — has answer:", !!data?.answer, "remote desc set:", !!pc.remoteDescription);
+              console.log(
+                "[WebRTC][Interviewer] Signal doc update — has answer:",
+                !!data?.answer,
+                "remote desc set:",
+                !!pc.remoteDescription,
+              );
               if (!pc.remoteDescription && data?.answer) {
                 try {
-                  await pc.setRemoteDescription(
-                    new RTCSessionDescription(data.answer)
-                  );
+                  await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
                   console.log("[WebRTC][Interviewer] Remote description set (answer)");
                   await flushPending(pc);
                 } catch (e) {
@@ -291,7 +261,7 @@ export function useWebRTC(roomId: string, role: Role) {
                 }
               }
             },
-            (err) => console.error("[WebRTC][Interviewer] onSnapshot(signal) error:", err)
+            (err) => console.error("[WebRTC][Interviewer] onSnapshot(signal) error:", err),
           );
 
           // Listen for callee (candidate) ICE candidates
@@ -305,12 +275,12 @@ export function useWebRTC(roomId: string, role: Role) {
                 }
               });
             },
-            (err) => console.error("[WebRTC][Interviewer] onSnapshot(callee) error:", err)
+            (err) => console.error("[WebRTC][Interviewer] onSnapshot(callee) error:", err),
           );
 
           unsubRef.current.push(unsubAnswer, unsubCallee);
 
-        /* ══════════════════════════════════════════════════════════
+          /* ══════════════════════════════════════════════════════════
            CANDIDATE SIDE
         ══════════════════════════════════════════════════════════ */
         } else {
@@ -324,14 +294,23 @@ export function useWebRTC(roomId: string, role: Role) {
             }
           };
 
-          console.log("[WebRTC][Candidate] Listening for offer at webrtc/" + roomId + "/signal/data");
+          console.log(
+            "[WebRTC][Candidate] Listening for offer at webrtc/" + roomId + "/signal/data",
+          );
 
           // Listen for interviewer's offer
           const unsubOffer = onSnapshot(
             sigRef,
             async (snap) => {
               const data = snap.data();
-              console.log("[WebRTC][Candidate] Signal doc update — exists:", snap.exists(), "has offer:", !!data?.offer, "remote desc:", !!pc.remoteDescription);
+              console.log(
+                "[WebRTC][Candidate] Signal doc update — exists:",
+                snap.exists(),
+                "has offer:",
+                !!data?.offer,
+                "remote desc:",
+                !!pc.remoteDescription,
+              );
 
               if (!snap.exists() || !data?.offer) {
                 console.log("[WebRTC][Candidate] No offer yet, waiting...");
@@ -345,9 +324,7 @@ export function useWebRTC(roomId: string, role: Role) {
               setConnectionState("connecting");
               try {
                 console.log("[WebRTC][Candidate] Setting remote description (offer)...");
-                await pc.setRemoteDescription(
-                  new RTCSessionDescription(data.offer)
-                );
+                await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
                 console.log("[WebRTC][Candidate] Creating answer...");
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription(answer);
@@ -362,7 +339,7 @@ export function useWebRTC(roomId: string, role: Role) {
                 setConnectionState("failed");
               }
             },
-            (err) => console.error("[WebRTC][Candidate] onSnapshot(signal) error:", err)
+            (err) => console.error("[WebRTC][Candidate] onSnapshot(signal) error:", err),
           );
 
           // Listen for caller (interviewer) ICE candidates
@@ -376,7 +353,7 @@ export function useWebRTC(roomId: string, role: Role) {
                 }
               });
             },
-            (err) => console.error("[WebRTC][Candidate] onSnapshot(caller) error:", err)
+            (err) => console.error("[WebRTC][Candidate] onSnapshot(caller) error:", err),
           );
 
           unsubRef.current.push(unsubOffer, unsubCaller);

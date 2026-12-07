@@ -4,13 +4,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/recruiter/Workspace";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { useMockStore } from "@/store/mockStore";
+import { useLocalWorkspace } from "@/store/localWorkspace";
 
 export default function SettingsPage() {
-  const settings = useMockStore((state) => state.settings);
-  const update = useMockStore((state) => state.updateSettings);
+  const settings = useLocalWorkspace((state) => state.settings);
+  const update = useLocalWorkspace((state) => state.updateSettings);
   const [draft, setDraft] = useState<Partial<typeof settings>>({});
   const values = { ...settings, ...draft };
 
@@ -28,41 +27,10 @@ export default function SettingsPage() {
       >
         <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-2">
           <div>
-            <h2 className="section-title">Trust score</h2>
-            <p className="description">Set the score below which a warning should appear</p>
-          </div>
-          <label className="flex flex-col gap-2">
-            Warning threshold (%)
-            <Input
-              className="w-32"
-              type="number"
-              min="0"
-              max="100"
-              required
-              value={Number.isNaN(values.aiThreshold) ? "" : values.aiThreshold}
-              onChange={(event) => setDraft({ ...draft, aiThreshold: event.target.valueAsNumber })}
-            />
-          </label>
-        </div>
-        <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-2">
-          <div>
-            <h2 className="section-title">Integrations</h2>
-            <p className="description">Destination for session and alert events</p>
-          </div>
-          <label className="flex min-w-0 flex-col gap-2">
-            Webhook URL
-            <Input
-              type="url"
-              placeholder="https://example.com/webhook"
-              value={values.webhookUrl}
-              onChange={(event) => setDraft({ ...draft, webhookUrl: event.target.value })}
-            />
-          </label>
-        </div>
-        <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-2">
-          <div>
-            <h2 className="section-title">Device requirements</h2>
-            <p className="description">Access requested from candidates before joining</p>
+            <h2 className="section-title">Device preferences</h2>
+            <p className="description">
+              Saved locally for planning. The current video preview requires both devices.
+            </p>
           </div>
           <div className="space-y-4">
             {(["micEnabled", "cameraEnabled"] as const).map((key) => (

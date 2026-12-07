@@ -40,7 +40,7 @@ export default function ThankYouPage() {
           <span className="ml-2 font-mono text-xs text-muted-foreground">v{APP_VERSION}</span>
         </h2>
         <p className="description">
-          GetAWay brings video interviews, session monitoring and reports together in the browser.
+          GetAWay is a browser-based workspace for technical interviews.
         </p>
         <div className="mt-4 flex flex-wrap gap-4">
           <a

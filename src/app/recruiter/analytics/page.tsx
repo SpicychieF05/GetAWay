@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { RoomId } from "@/components/Brand";
 import { Metrics, PageHeader } from "@/components/recruiter/Workspace";
-import { useMockStore } from "@/store/mockStore";
+import { useLocalWorkspace } from "@/store/localWorkspace";
 
 const SessionsChart = dynamic(
   () => import("@/components/recruiter/SessionsChart").then((m) => m.SessionsChart),
@@ -18,7 +18,7 @@ const SessionsChart = dynamic(
 );
 
 export default function AnalyticsPage() {
-  const rooms = useMockStore((state) => state.rooms);
+  const rooms = useLocalWorkspace((state) => state.rooms);
   const list = Object.values(rooms).sort((a, b) => b.createdAt - a.createdAt);
   return (
     <>

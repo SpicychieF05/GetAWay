@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import type { ReactNode } from "react";
-import type { Room } from "@/store/mockStore";
+import type { Room } from "@/store/localWorkspace";
 
 export function PageHeader({
   title,

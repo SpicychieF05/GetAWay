@@ -7,10 +7,10 @@ import { toast } from "sonner";
 import { RoomId } from "@/components/Brand";
 import { PageHeader, RoomIntro } from "@/components/recruiter/Workspace";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { useMockStore } from "@/store/mockStore";
+import { useLocalWorkspace } from "@/store/localWorkspace";
 
 export default function InitializePage() {
-  const createRoom = useMockStore((state) => state.createRoom);
+  const createRoom = useLocalWorkspace((state) => state.createRoom);
   const [roomId, setRoomId] = useState("");
   const candidate = roomId ? `${window.location.origin}/interview/${roomId}` : "";
   const interviewer = candidate + "?view=interviewer";
@@ -31,8 +31,8 @@ export default function InitializePage() {
         <RoomIntro>
           <h2 className="text-2xl font-medium tracking-tight">Create an interview room</h2>
           <p className="description">
-            You’ll get two links. Send the candidate their invitation and keep the interviewer link
-            for yourself.
+            Create two links for a local test. Use sample data only. Video calls require the
+            Firestore emulator.
           </p>
           <Button className="mt-6" onClick={() => setRoomId(createRoom())}>
             <Plus />

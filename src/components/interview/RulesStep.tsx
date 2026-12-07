@@ -18,8 +18,8 @@ const rules = [
   },
   {
     icon: ShieldCheck,
-    title: "Interview monitoring",
-    text: "This interview may use automated monitoring. Background voices or frequent glances away may be flagged for review.",
+    title: "Local preview",
+    text: "This preview has no automated monitoring or recording. Use test details only.",
   },
 ];
 
@@ -53,7 +53,7 @@ export function RulesStep({ onNext }: { onNext: () => void }) {
           onCheckedChange={(value) => setConsent(value === true)}
         />
         <label htmlFor="consent" className="cursor-pointer leading-5">
-          I agree to the terms and guidelines and consent to being recorded during this interview.
+          I have read the guidelines and agree to join this call.
         </label>
       </div>
       <Button onClick={onNext} size="lg" disabled={!consent} className="w-full">

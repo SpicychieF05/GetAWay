@@ -5,10 +5,10 @@ import { ArrowRight, ArrowUpRight, Plus } from "lucide-react";
 import { RoomId } from "@/components/Brand";
 import { Metrics, PageHeader, RoomIntro, roomDate } from "@/components/recruiter/Workspace";
 import { buttonVariants } from "@/components/ui/button";
-import { useMockStore } from "@/store/mockStore";
+import { useLocalWorkspace } from "@/store/localWorkspace";
 
 export default function OverviewPage() {
-  const rooms = useMockStore((state) => state.rooms);
+  const rooms = useLocalWorkspace((state) => state.rooms);
   const list = Object.values(rooms).sort((a, b) => b.createdAt - a.createdAt);
   return (
     <>

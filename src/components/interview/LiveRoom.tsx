@@ -22,6 +22,21 @@ export function LiveRoom({ roomId, call, peer, onLeave, actions, tools, sharing 
   const connected = connectionState === "connected";
   const hasVideo = remoteStream && remoteStream.getTracks().length > 0;
 
+  if (connectionState === "unconfigured") {
+    return (
+      <main className="grid min-h-dvh place-items-center p-4">
+        <section className="panel max-w-md space-y-4 p-8">
+          <RoomId id={roomId} />
+          <h1 className="text-2xl font-medium">Local call setup required</h1>
+          <p className="description">
+            Start the Firestore emulator and enable local signaling in development to test this
+            call. Setup instructions are in the project README.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
   if (denied || connectionState === "failed") {
     return (
       <main className="grid min-h-dvh place-items-center p-4">
