@@ -1,55 +1,81 @@
 "use client";
 
+import Link from "next/link";
+import { ArrowRight, ArrowUpRight, Plus } from "lucide-react";
+import { RoomId } from "@/components/Brand";
+import { Metrics, PageHeader, RoomIntro, roomDate } from "@/components/recruiter/Workspace";
+import { buttonVariants } from "@/components/ui/button";
 import { useMockStore } from "@/store/mockStore";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Video, Clock } from "lucide-react";
 
 export default function OverviewPage() {
-  const rooms = useMockStore(state => state.rooms);
-  const totalRooms = Object.keys(rooms).length;
-  const candidatesOnboarded = Object.values(rooms).filter(r => r.candidate).length;
-
+  const rooms = useMockStore((state) => state.rooms);
+  const list = Object.values(rooms).sort((a, b) => b.createdAt - a.createdAt);
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight">Overview</h2>
-        <p className="text-muted-foreground mt-2">Welcome to your GetAWay workspace.</p>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="glass-panel-hover bg-card/50 border-white/10">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Interviews</CardTitle>
-            <Video className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{totalRooms}</div>
-            <p className="text-xs text-muted-foreground mt-1">Active and past sessions</p>
-          </CardContent>
-        </Card>
-
-        <Card className="glass-panel-hover bg-card/50 border-white/10">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Candidates</CardTitle>
-            <Users className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{candidatesOnboarded}</div>
-            <p className="text-xs text-muted-foreground mt-1">Invited to process</p>
-          </CardContent>
-        </Card>
-
-        <Card className="glass-panel-hover bg-card/50 border-white/10">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Avg. Duration</CardTitle>
-            <Clock className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">42m</div>
-            <p className="text-xs text-muted-foreground mt-1">Across all completed</p>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+    <>
+      <PageHeader title="Interview overview" create={list.length > 0} />
+      <Metrics rooms={list} />
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="section-title">Recent sessions</h2>
+          <Link
+            href="/recruiter/sessions"
+            className="flex items-center gap-2 text-[13px] text-muted-foreground hover:text-foreground"
+          >
+            View all <ArrowRight size={16} />
+          </Link>
+        </div>
+        {list.length ? (
+          <ul className="panel divide-y">
+            {list.slice(0, 5).map((room) => {
+              const ready = room.sessions.some((session) => session.status === "done");
+              return (
+                <li
+                  key={room.roomId}
+                  className="flex flex-wrap items-center gap-4 p-4 sm:px-6 sm:py-5"
+                >
+                  <div className="min-w-0 basis-full sm:flex-1">
+                    <p className="mb-1 truncate font-medium">
+                      {room.candidate?.name || "Waiting for candidate"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{roomDate(room.createdAt)}</p>
+                  </div>
+                  <RoomId id={room.roomId} />
+                  <Link
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                      className: "ml-auto",
+                    })}
+                    href={
+                      ready
+                        ? `/report/${room.roomId}`
+                        : `/interview/${room.roomId}?view=interviewer`
+                    }
+                    target={ready ? undefined : "_blank"}
+                  >
+                    {ready ? "View report" : "Open room"}
+                    <ArrowUpRight />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <RoomIntro>
+            <h3 className="text-2xl font-medium tracking-tight sm:text-[28px] sm:leading-9">
+              Your first interview
+            </h3>
+            <p className="description max-w-80">
+              Create a room and share the candidate link. Your sessions and reports will appear
+              here.
+            </p>
+            <Link href="/recruiter/initialize" className={buttonVariants({ className: "mt-6" })}>
+              <Plus />
+              New interview
+            </Link>
+          </RoomIntro>
+        )}
+      </section>
+    </>
   );
 }

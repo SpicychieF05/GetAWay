@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, use } from "react";
-import { useState } from "react";
+import { useMemo, use, useState } from "react";
+import { Brand, RoomId } from "@/components/Brand";
 import { useMockStore } from "@/store/mockStore";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Download, AlertTriangle, Clock, User, Loader2, FileX } from "lucide-react";
+import { Download, ArrowLeft, Loader2, FileX } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 
@@ -30,7 +29,7 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
 
   const room = rooms[roomId];
 
-  // Build a real timeline from actual session data in the store
+  // Only room creation has a timestamp in the local session store.
   const timeline = useMemo<TimelineItem[]>(() => {
     if (!room) return [];
     const events: TimelineItem[] = [];
@@ -41,7 +40,7 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
     // Candidate onboarded
     if (room.candidate) {
       events.push({
-        time: formatTs(room.createdAt + 60_000), // best-effort: ~1 min after room creation
+        time: "—",
         event: `Candidate onboarded — ${room.candidate.name} (${room.candidate.role})`,
         type: "success",
       });
@@ -49,9 +48,9 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
 
     // Session-level alerts
     room.sessions.forEach((session) => {
-      session.alerts.forEach((alert, i) => {
+      session.alerts.forEach((alert) => {
         events.push({
-          time: formatTs(room.createdAt + (i + 1) * 120_000),
+          time: "—",
           event: alert,
           type: "warning",
         });
@@ -60,15 +59,15 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
       // Session status milestones
       if (session.status === "running") {
         events.push({
-          time: formatTs(room.createdAt + 180_000),
+          time: "—",
           event: "Session report compilation started",
           type: "info",
         });
       }
       if (session.status === "done") {
         events.push({
-          time: formatTs(Date.now()),
-          event: "Session ended — report compiled successfully",
+          time: "—",
+          event: "Report compiled",
           type: "success",
         });
       }
@@ -82,31 +81,22 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
 
   // Trust score: starts at 100, drops 5pts per alert
   const trustScore = Math.max(0, 100 - alertCount * 5);
-  const trustColor =
-    trustScore > 80 ? "text-primary" : trustScore > 60 ? "text-yellow-500" : "text-destructive";
-  const trustBarColor =
-    trustScore > 80 ? "bg-primary" : trustScore > 60 ? "bg-yellow-500" : "bg-destructive";
-
-  /* ── "Room not found" guard ─────────────────────────────────────────── */
   if (!room) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-8">
-        <div className="glass-panel border-white/10 bg-card/40 p-12 rounded-2xl text-center max-w-md space-y-6">
-          <div className="w-16 h-16 rounded-full bg-muted/20 flex items-center justify-center mx-auto">
-            <FileX className="w-8 h-8 text-muted-foreground" />
-          </div>
-          <div>
-            <h2 className="text-2xl font-bold">Report Not Found</h2>
-            <p className="text-muted-foreground mt-2">
-              No session data found for room <span className="font-mono text-primary">{roomId}</span>.
-              The room may not exist or was created on a different device.
-            </p>
-          </div>
-          <Link href="/recruiter/sessions" className={buttonVariants({ variant: "outline" }) + " border-white/10"}>
-            Back to Sessions
+      <main className="grid min-h-dvh place-items-center p-4">
+        <div className="panel max-w-md space-y-5 p-6 sm:p-8">
+          <FileX className="text-muted-foreground" />
+          <h1 className="text-2xl font-medium">Report unavailable</h1>
+          <RoomId id={roomId} />
+          <p className="leading-6 text-muted-foreground">
+            This room isn’t saved in this browser. Open the report where you created the interview.
+          </p>
+          <Link href="/recruiter/sessions" className={buttonVariants({ variant: "outline" })}>
+            <ArrowLeft />
+            Back to sessions
           </Link>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -135,153 +125,97 @@ export default function ReportPage({ params }: { params: Promise<{ roomId: strin
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      toast.success("Report exported successfully!");
+      toast.success("Report exported");
     }, 1500);
   };
 
   return (
-    <div className="min-h-screen bg-background p-8">
-      <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in duration-500">
-
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-4xl font-bold tracking-tight">Session Report</h1>
-            <p className="text-muted-foreground mt-2 font-mono">{roomId}</p>
-          </div>
-          <div className="flex gap-4">
-            <Link href="/recruiter/sessions" className={buttonVariants({ variant: "outline" }) + " border-white/10"}>
-              Back to Sessions
-            </Link>
-            <Button onClick={handleExport} disabled={isExporting} className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90">
-              {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              {isExporting ? "Exporting..." : "Export JSON"}
-            </Button>
-          </div>
+    <main className="mx-auto max-w-5xl space-y-8 px-4 pb-12 sm:px-8">
+      <header className="flex min-h-16 items-center justify-between gap-4 border-b">
+        <Brand />
+        <Link
+          href="/recruiter/sessions"
+          className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft size={16} />
+          Back to sessions
+        </Link>
+      </header>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <h1 className="page-title">Session report</h1>
+          <RoomId id={roomId} />
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-
-          {/* Candidate Card */}
-          <Card className="glass-panel border-white/10 bg-card/40 md:col-span-1">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <User className="h-5 w-5 text-primary" /> Candidate
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {candidate ? (
-                <div className="flex flex-col items-center text-center space-y-4 py-4">
-                  <div className="w-24 h-24 rounded-full bg-primary/20 flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.2)]">
-                    <span className="text-3xl font-bold text-primary">{candidate.name.charAt(0).toUpperCase()}</span>
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold">{candidate.name}</h3>
-                    <p className="text-muted-foreground">{candidate.role}</p>
-                    <p className="text-sm text-muted-foreground mt-1">{candidate.email}</p>
-                  </div>
-                  <div className="w-full pt-4 border-t border-border/50">
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="text-sm text-muted-foreground">Trust Score</span>
-                      <span className={`font-bold ${trustColor}`}>{trustScore}%</span>
-                    </div>
-                    <div className="w-full h-2 bg-secondary rounded-full overflow-hidden">
-                      <div className={`h-full ${trustBarColor} transition-all`} style={{ width: `${trustScore}%` }} />
-                    </div>
-                  </div>
+        <Button onClick={handleExport} disabled={isExporting}>
+          {isExporting ? <Loader2 className="animate-spin" /> : <Download />}
+          {isExporting ? "Exporting…" : "Export JSON"}
+        </Button>
+      </div>
+      <div className="grid items-start gap-6 md:grid-cols-[1fr_2fr]">
+        <section className="panel space-y-5 p-6 wrap-anywhere">
+          <h2 className="section-title">Candidate</h2>
+          {candidate ? (
+            <>
+              <div>
+                <h3 className="font-medium">{candidate.name}</h3>
+                <p className="mt-1 text-muted-foreground">{candidate.role}</p>
+                <p className="mt-1 text-muted-foreground">{candidate.email}</p>
+              </div>
+              <div className="space-y-3 border-t pt-5">
+                <p className="flex items-center justify-between gap-2">
+                  Trust score <span className="text-xl font-medium">{trustScore}%</span>
+                </p>
+                <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-secondary">
+                  <div className="h-full bg-primary" style={{ width: `${trustScore}%` }} />
                 </div>
-              ) : (
-                <div className="py-8 text-center text-muted-foreground text-sm">
-                  Candidate has not onboarded yet.
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Timeline & Alerts */}
-          <div className="space-y-6 md:col-span-2">
-
-            {/* Alerts */}
-            <Card className={`glass-panel border-white/10 bg-card/40 ${alertCount > 0 ? "border-l-4 border-l-destructive" : "border-l-4 border-l-primary"}`}>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <AlertTriangle className={`h-5 w-5 ${alertCount > 0 ? "text-destructive" : "text-primary"}`} />
-                  {alertCount > 0 ? `Critical Alerts (${alertCount})` : "No Alerts Recorded"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {alertCount > 0 ? (
-                  <ul className="space-y-2 text-sm">
-                    {room.sessions.flatMap((s) =>
-                      s.alerts.map((alert, i) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <div className="w-1.5 h-1.5 rounded-full bg-destructive mt-1.5 shrink-0" />
-                          <span>{alert}</span>
-                        </li>
-                      ))
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Calculated from saved alerts, with 5 points deducted per alert
+                </p>
+              </div>
+            </>
+          ) : (
+            <p className="text-muted-foreground">No candidate details saved</p>
+          )}
+        </section>
+        <div className="min-w-0 space-y-6">
+          <section className="panel p-6">
+            <h2 className="section-title">
+              Alerts <span className="ml-2 text-muted-foreground">{alertCount}</span>
+            </h2>
+            {alertCount ? (
+              <ul className="mt-4 list-disc space-y-2 pl-4 marker:text-destructive">
+                {room.sessions.flatMap((session) =>
+                  session.alerts.map((alert, i) => <li key={session.id + i}>{alert}</li>),
+                )}
+              </ul>
+            ) : (
+              <p className="description">No alerts recorded in this session</p>
+            )}
+          </section>
+          <section className="panel p-6">
+            <h2 className="section-title">Session timeline</h2>
+            <p className="description">Times appear only for events with a saved timestamp</p>
+            <ol className="mt-6">
+              {timeline.map((item, i) => (
+                <li key={i} className="group relative flex gap-4 pb-6 last:pb-0">
+                  <span className="absolute top-3 bottom-[-12px] left-1 border-l group-last:hidden" />
+                  <span
+                    className={`relative mt-1.5 size-2 shrink-0 rounded-full ${item.type === "warning" ? "bg-destructive" : item.type === "success" ? "bg-primary" : "bg-muted-foreground"}`}
+                  />
+                  <div className="flex min-w-0 flex-1 flex-wrap justify-between gap-2">
+                    <span className="wrap-anywhere">{item.event}</span>
+                    {item.time !== "—" && (
+                      <span className="font-mono text-xs leading-5 text-muted-foreground">
+                        {item.time}
+                      </span>
                     )}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    No anomalies were flagged during this session.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Timeline */}
-            <Card className="glass-panel border-white/10 bg-card/40">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Clock className="h-5 w-5 text-primary" /> Session Timeline
-                </CardTitle>
-                <CardDescription>
-                  {timeline.length > 0
-                    ? "Chronological event log from session data."
-                    : "No events recorded for this session yet."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {timeline.length === 0 ? (
-                  <p className="text-sm text-muted-foreground py-4 text-center">
-                    No timeline events available.
-                  </p>
-                ) : (
-                  <div className="space-y-4">
-                    {timeline.map((item, i) => (
-                      <div key={i} className="flex gap-4">
-                        <div className="w-24 text-xs font-mono text-muted-foreground shrink-0 pt-1">
-                          {item.time}
-                        </div>
-                        <div className="relative flex flex-col items-center">
-                          <div className={`w-3 h-3 rounded-full shrink-0 z-10 ${
-                            item.type === "warning"
-                              ? "bg-destructive"
-                              : item.type === "success"
-                              ? "bg-primary"
-                              : "bg-muted-foreground"
-                          }`} />
-                          {i !== timeline.length - 1 && (
-                            <div className="w-px h-full bg-border absolute top-3" />
-                          )}
-                        </div>
-                        <div className={`pb-4 text-sm ${
-                          item.type === "warning"
-                            ? "text-destructive/90 font-medium"
-                            : "text-foreground"
-                        }`}>
-                          {item.event}
-                        </div>
-                      </div>
-                    ))}
                   </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
+                </li>
+              ))}
+            </ol>
+          </section>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

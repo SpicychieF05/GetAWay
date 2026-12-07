@@ -48,10 +48,7 @@ function formatMonth(d: Date): string {
  * Builds an array of chart points by bucketing room creation timestamps
  * into time slots based on the selected range.
  */
-function buildChartData(
-  rooms: Array<{ createdAt: number }>,
-  range: RangeKey
-): ChartPoint[] {
+function buildChartData(rooms: Array<{ createdAt: number }>, range: RangeKey): ChartPoint[] {
   const now = new Date();
   const buckets: Map<string, number> = new Map();
 
@@ -150,108 +147,105 @@ export function SessionsChart({ rooms }: SessionsChartProps) {
   const data = useMemo(() => buildChartData(rooms, range), [rooms, range]);
   const activeRange = RANGES.find((r) => r.key === range)!;
 
+  const total = data.reduce((sum, point) => sum + point.sessions, 0);
+  const interval = { day: "hour", week: "day", month: "week", year: "month" }[range];
+
   return (
-    <div className="space-y-4">
-      {/* Filter buttons */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <p className="text-sm text-muted-foreground">{activeRange.description}</p>
-        <div className="flex gap-1 bg-black/30 p-1 rounded-lg border border-white/5">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground">{activeRange.description}</p>
+        <div
+          className="flex gap-1 rounded-xl border bg-background p-1"
+          role="group"
+          aria-label="Time range"
+        >
           {RANGES.map((r) => (
             <button
               key={r.key}
+              aria-pressed={range === r.key}
               onClick={() => setRange(r.key)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                range === r.key
-                  ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(16,185,129,0.3)]"
-                  : "text-muted-foreground hover:text-foreground hover:bg-white/5"
-              }`}
+              className="h-8 rounded-lg px-3 text-[13px] text-muted-foreground hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
             >
               {r.label}
             </button>
           ))}
         </div>
       </div>
-
-      {/* Chart */}
-      <div className="h-[400px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart
-            data={data}
-            margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
+      {total ? (
+        <div className="h-64 w-full min-w-0 sm:h-80">
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+            initialDimension={{ width: 640, height: 320 }}
           >
-            <defs>
-              <linearGradient id="colorSessions" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#10B981" stopOpacity={0.3} />
-                <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid
-              strokeDasharray="3 3"
-              stroke="#1e293b"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="label"
-              stroke="#64748b"
-              tick={{ fill: "#94a3b8", fontSize: 12 }}
-              tickLine={false}
-              axisLine={false}
-              interval="preserveStartEnd"
-            />
-            <YAxis
-              stroke="#64748b"
-              tick={{ fill: "#94a3b8", fontSize: 12 }}
-              tickLine={false}
-              axisLine={false}
-              allowDecimals={false}
-            />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: "#1e293b",
-                borderColor: "#334155",
-                borderRadius: "8px",
-                color: "#f8fafc",
-              }}
-              itemStyle={{ color: "#10B981" }}
-              labelStyle={{ color: "#94a3b8", marginBottom: 4 }}
-            />
-            <Area
-              type="monotone"
-              dataKey="sessions"
-              name="Sessions"
-              stroke="#10B981"
-              strokeWidth={2}
-              fillOpacity={1}
-              fill="url(#colorSessions)"
-              animationDuration={800}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* Summary stats */}
-      <div className="grid grid-cols-3 gap-3 text-sm">
-        <div className="bg-black/30 rounded-lg p-3 border border-white/5 text-center">
-          <p className="text-muted-foreground text-xs mb-1">Total Sessions</p>
-          <p className="text-xl font-bold text-primary">
-            {data.reduce((s, d) => s + d.sessions, 0)}
-          </p>
+            <AreaChart data={data} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="volume" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.24} />
+                  <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="var(--border)" vertical={false} strokeDasharray="4 4" />
+              <XAxis
+                dataKey="label"
+                stroke="var(--muted-foreground)"
+                fontSize={12}
+                tickMargin={8}
+                tickLine={false}
+                axisLine={false}
+                minTickGap={24}
+                interval="preserveStartEnd"
+              />
+              <YAxis
+                width={32}
+                stroke="var(--muted-foreground)"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+                allowDecimals={false}
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: "var(--popover)",
+                  borderColor: "var(--border)",
+                  borderRadius: 8,
+                }}
+                itemStyle={{ color: "var(--primary)" }}
+                cursor={{ stroke: "var(--muted-foreground)" }}
+              />
+              <Area
+                type="monotone"
+                dataKey="sessions"
+                name="Sessions"
+                stroke="var(--primary)"
+                strokeWidth={2}
+                dot={{ r: 3, fill: "var(--card)" }}
+                fill="url(#volume)"
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
-        <div className="bg-black/30 rounded-lg p-3 border border-white/5 text-center">
-          <p className="text-muted-foreground text-xs mb-1">Peak</p>
-          <p className="text-xl font-bold">
-            {Math.max(...data.map((d) => d.sessions))}
-          </p>
+      ) : (
+        <div role="status" className="grid min-h-48 place-content-center border-y text-center">
+          <p className="font-medium">No interviews in this period</p>
+          <p className="description">Try another range or create an interview room</p>
         </div>
-        <div className="bg-black/30 rounded-lg p-3 border border-white/5 text-center">
-          <p className="text-muted-foreground text-xs mb-1">Avg / Slot</p>
-          <p className="text-xl font-bold">
-            {data.length > 0
-              ? (data.reduce((s, d) => s + d.sessions, 0) / data.length).toFixed(1)
-              : "0"}
-          </p>
+      )}
+      <dl className="grid grid-cols-3 gap-4">
+        <div>
+          <dt className="text-xs text-muted-foreground">Sessions</dt>
+          <dd className="mt-2 text-xl">{total}</dd>
         </div>
-      </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Peak per {interval}</dt>
+          <dd className="mt-2 text-xl">{Math.max(0, ...data.map((d) => d.sessions))}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Avg. per {interval}</dt>
+          <dd className="mt-2 text-xl">{(total / (data.length || 1)).toFixed(1)}</dd>
+        </div>
+      </dl>
     </div>
   );
 }

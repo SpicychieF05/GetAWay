@@ -1,19 +1,10 @@
 import type { Metadata } from "next";
-import { Inter, Poppins } from "next/font/google";
+import { Geist } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { GlobalErrorCatcher } from "@/components/GlobalErrorCatcher";
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-});
-
-const poppins = Poppins({
-  variable: "--font-poppins",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
+const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "GetAWay",
@@ -27,11 +18,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <body
-        className={`${inter.variable} ${poppins.variable} antialiased`}
-        suppressHydrationWarning
-      >
-        <div className="ambient-layer"></div>
+      <body className={geist.variable} suppressHydrationWarning>
         <GlobalErrorCatcher />
         {children}
         <Toaster theme="dark" position="top-right" />

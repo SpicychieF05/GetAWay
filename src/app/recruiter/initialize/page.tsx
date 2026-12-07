@@ -1,107 +1,96 @@
 "use client";
 
 import { useState } from "react";
-import { useMockStore } from "@/store/mockStore";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Copy, Link as LinkIcon, Mail } from "lucide-react";
-import { toast } from "sonner";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { ArrowUpRight, Copy, Mail, Plus } from "lucide-react";
+import { toast } from "sonner";
+import { RoomId } from "@/components/Brand";
+import { PageHeader, RoomIntro } from "@/components/recruiter/Workspace";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { useMockStore } from "@/store/mockStore";
 
 export default function InitializePage() {
-  const createRoom = useMockStore(state => state.createRoom);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [currentRoomId, setCurrentRoomId] = useState<string | null>(null);
+  const createRoom = useMockStore((state) => state.createRoom);
+  const [roomId, setRoomId] = useState("");
+  const candidate = roomId ? `${window.location.origin}/interview/${roomId}` : "";
+  const interviewer = candidate + "?view=interviewer";
 
-  const handleGenerate = () => {
-    setIsGenerating(true);
-    setCurrentRoomId(null);
-    
-    // Simulate network latency
-    setTimeout(() => {
-      const newRoomId = createRoom();
-      setCurrentRoomId(newRoomId);
-      setIsGenerating(false);
-      toast.success("Room created successfully!");
-    }, 1200);
-  };
-
-  // Computed inside component body (never at module level) — window only exists in browser
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const candidateLink = currentRoomId ? `${origin}/interview/${currentRoomId}` : "";
-  const interviewerLink = currentRoomId ? `${origin}/interview/${currentRoomId}?view=interviewer` : "";
-
-  const copyToClipboard = (text: string, type: string) => {
-    navigator.clipboard.writeText(text);
-    toast(`Copied ${type} link to clipboard`);
-  };
+  async function copy(url: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error("Select the link and copy it manually");
+    }
+  }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 max-w-3xl">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight">Initialize Interview</h2>
-        <p className="text-muted-foreground mt-2">Generate a secure room ID and shareable links for the candidate and interviewer.</p>
-      </div>
-
-      <Card className="glass-panel border-white/10 shadow-xl bg-card/40">
-        <CardHeader>
-          <CardTitle>Create New Workspace</CardTitle>
-          <CardDescription>Generates an isolated AI-proctored room.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <Button 
-            onClick={handleGenerate} 
-            disabled={isGenerating}
-            className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all"
-          >
-            {isGenerating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {isGenerating ? "Provisioning..." : "Generate Interview Room"}
+    <>
+      <PageHeader title="New interview" />
+      {!roomId ? (
+        <RoomIntro>
+          <h2 className="text-2xl font-medium tracking-tight">Create an interview room</h2>
+          <p className="description">
+            You’ll get two links. Send the candidate their invitation and keep the interviewer link
+            for yourself.
+          </p>
+          <Button className="mt-6" onClick={() => setRoomId(createRoom())}>
+            <Plus />
+            Create room
           </Button>
-
-          {currentRoomId && (
-            <div className="mt-8 space-y-6 animate-in slide-in-from-bottom-4 fade-in duration-500 border-t border-border/50 pt-6">
-              <div className="flex items-center justify-between p-4 rounded-lg bg-background/50 border border-primary/20">
-                <div>
-                  <p className="text-sm text-muted-foreground">Room ID</p>
-                  <p className="text-2xl font-mono font-bold text-primary">{currentRoomId}</p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <h4 className="text-sm font-medium text-foreground">Candidate Link</h4>
-                <div className="flex gap-2">
-                  <div className="flex-1 p-3 bg-black/40 rounded-md border border-white/10 text-sm font-mono text-muted-foreground overflow-x-auto whitespace-nowrap">
-                    {candidateLink}
-                  </div>
-                  <Button variant="secondary" size="icon" onClick={() => copyToClipboard(candidateLink, "candidate")}>
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                  <a href={`mailto:?subject=Interview Invitation&body=Please join your interview here: ${candidateLink}`} className={cn(buttonVariants({ variant: "secondary", size: "icon" }))}>
-                    <Mail className="h-4 w-4" />
+        </RoomIntro>
+      ) : (
+        <section className="panel max-w-4xl divide-y">
+          <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+            <h2 role="status" className="section-title flex items-center gap-4">
+              Room ready <RoomId id={roomId} />
+            </h2>
+            <Button variant="outline" size="sm" onClick={() => setRoomId(createRoom())}>
+              <Plus />
+              Create another room
+            </Button>
+          </div>
+          {[
+            { label: "Candidate link", url: candidate },
+            { label: "Interviewer link", url: interviewer },
+          ].map(({ label, url }) => (
+            <div className="space-y-3 p-5 sm:p-6" key={label}>
+              <h3 className="font-medium">{label}</h3>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  aria-label={label}
+                  readOnly
+                  value={url}
+                  onFocus={(event) => event.target.select()}
+                  className="h-10 min-w-0 basis-full rounded-lg border bg-background px-3 font-mono text-[13px] text-muted-foreground sm:flex-1"
+                />
+                <Button
+                  variant="secondary"
+                  onClick={() => copy(url, label)}
+                  aria-label={`Copy ${label.toLowerCase()}`}
+                >
+                  <Copy />
+                  Copy
+                </Button>
+                {url === candidate ? (
+                  <a
+                    href={`mailto:?subject=Interview%20invitation&body=${encodeURIComponent("Join your interview here: " + url)}`}
+                    className={buttonVariants({ variant: "outline" })}
+                  >
+                    <Mail />
+                    Email invite
                   </a>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <h4 className="text-sm font-medium text-foreground">Interviewer Link</h4>
-                <div className="flex gap-2">
-                  <div className="flex-1 p-3 bg-black/40 rounded-md border border-white/10 text-sm font-mono text-muted-foreground overflow-x-auto whitespace-nowrap">
-                    {interviewerLink}
-                  </div>
-                  <Button variant="secondary" size="icon" onClick={() => copyToClipboard(interviewerLink, "interviewer")}>
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                  <Link href={`/interview/${currentRoomId}?view=interviewer`} target="_blank" className={cn(buttonVariants({ variant: "secondary" }), "px-4 gap-2")}>
-                    <LinkIcon className="h-4 w-4" />
-                    Open
+                ) : (
+                  <Link href={url} target="_blank" className={buttonVariants()}>
+                    Open room
+                    <ArrowUpRight />
                   </Link>
-                </div>
+                )}
               </div>
             </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+          ))}
+        </section>
+      )}
+    </>
   );
 }
