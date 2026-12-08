@@ -8,7 +8,8 @@
     "vercel-build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test:accounts": "node --test --test-force-exit tests/accounts.mjs"
+    "test:accounts": "node --test --test-force-exit tests/accounts.mjs",
+    "test:livekit": "node --env-file-if-exists=.env.local tests/livekit.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
@@ -17,6 +18,8 @@
     "firebase": "^12.13.0",
     "firebase-admin": "^14.5.1",
     "geist": "^1.9.2",
+    "livekit-client": "^2.26.2",
+    "livekit-server-sdk": "^2.20.1",
     "lucide-react": "^1.16.0",
     "next": "16.2.6",
     "nodemailer": "^10.6.4",
@@ -35,6 +38,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
+    "playwright-core": "^1.65.2",
     "tailwindcss": "^4",
     "typescript": "^5"
   },

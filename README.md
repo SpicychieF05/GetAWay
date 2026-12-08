@@ -29,6 +29,14 @@ Leave NEXT_PUBLIC_USE_EMAIL_OTP unset for Firebase links. To opt into codes set 
 
 The verification endpoint uses a Firebase ID token, verifies the current user and sends only to the account address. Challenges use a keyed digest, expire in ten minutes, allow five guesses and are consumed transactionally. Each UID can request one code per minute and five per hour. A failed delivery counts toward this limit. Expired records become unusable but persist until overwritten. Before a public launch add expired-record cleanup, abuse protection across accounts and provider spending limits.
 
+## LiveKit connectivity test
+
+Install Chrome and Node.js 24. Add NEXT_PUBLIC_LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET to the ignored .env.local file. Keep both credentials server-side. Run `npm run test:livekit -- --cloud` only when you intend to use a small amount of your LiveKit Cloud allowance.
+
+The test creates a random two-person room, signs short-lived room-specific tokens and opens two isolated Chrome contexts with synthetic cameras and microphones. It checks incoming video frames, audio samples and reliable messages on both sides, then deletes the temporary room. It does not use your physical devices or require any Firebase accounts. For a local development server set the URL to ws://127.0.0.1:7880 and use its development credentials with `npm run test:livekit`.
+
+This checks the media service independently of the interview UI. Before issuing any tokens from an application route, verify authenticated membership, admission, session scope and remaining capacity on the server.
+
 ## Isolated legacy preview
 
 For UI testing only, use a separate development environment with NEXT_PUBLIC_LOCAL_PREVIEW=true and no account or cloud credentials. This mode stores unprotected sample rooms in browser storage. Use fake data. The original browser storage key remains available in preview mode. Create a room and open its candidate link in the same browser profile. Sessions can export JSON.
