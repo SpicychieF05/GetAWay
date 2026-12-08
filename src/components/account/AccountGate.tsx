@@ -426,14 +426,10 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const candidate = profile.role === "candidate";
   const home = candidate ? "/candidate" : "/recruiter/overview";
   const candidatePage = path === "/candidate";
-  if (path !== "/" && (path.startsWith("/interview/") || candidate !== candidatePage))
+  if (path !== "/" && !path.startsWith("/interview/") && candidate !== candidatePage)
     return (
-      <Screen title={path.startsWith("/interview/") ? "Interview unavailable" : "Account access"}>
-        <p className="description">
-          {path.startsWith("/interview/")
-            ? "This preview link cannot admit participants to an authenticated room."
-            : "This page is unavailable for your account role."}
-        </p>
+      <Screen title="Account access">
+        <p className="description">This page is unavailable for your account role.</p>
         <Link className={buttonVariants()} href={home}>
           Open my dashboard
         </Link>{" "}

@@ -1,4 +1,5 @@
 "use client";
+import { NewRoom } from "@/components/rooms/Rooms";
 
 import { preview } from "@/lib/firebase/accounts";
 import { useState } from "react";
@@ -25,16 +26,7 @@ export default function InitializePage() {
     }
   }
 
-  if (!preview)
-    return (
-      <RoomIntro>
-        <h1 className="section-title">Interview invitations</h1>
-        <p className="description">
-          Secure room invitations are still in development. You can edit your company profile in
-          Settings.
-        </p>
-      </RoomIntro>
-    );
+  if (!preview) return <NewRoom />;
   return (
     <>
       <PageHeader title="New interview" />

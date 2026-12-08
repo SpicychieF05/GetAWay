@@ -1,4 +1,5 @@
 "use client";
+import { Rooms } from "@/components/rooms/Rooms";
 
 import { preview } from "@/lib/firebase/accounts";
 import Link from "next/link";
@@ -10,20 +11,13 @@ import { useLocalWorkspace } from "@/store/localWorkspace";
 
 export default function SessionsPage() {
   const rooms = useLocalWorkspace((state) => state.rooms);
+  if (!preview) return <Rooms mode="sessions" />;
   const list = Object.values(rooms).sort((a, b) => b.createdAt - a.createdAt);
 
   return (
     <>
       <PageHeader title="Sessions" create={list.length > 0} />
-      {!preview && (
-        <RoomIntro>
-          <h2 className="section-title">No sessions yet</h2>
-          <p className="description">
-            Your interview history will appear here when secure rooms are available.
-          </p>
-        </RoomIntro>
-      )}
-      {preview && !list.length && (
+      {!list.length && (
         <RoomIntro>
           <h2 className="text-2xl font-medium tracking-tight">No sessions yet</h2>
           <p className="description">

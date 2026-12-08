@@ -1,4 +1,6 @@
 "use client";
+import { Rooms } from "@/components/rooms/Rooms";
+import { preview } from "@/lib/firebase/accounts";
 
 import dynamic from "next/dynamic";
 import { RoomId } from "@/components/Brand";
@@ -19,6 +21,7 @@ const SessionsChart = dynamic(
 
 export default function AnalyticsPage() {
   const rooms = useLocalWorkspace((state) => state.rooms);
+  if (!preview) return <Rooms mode="analytics" />;
   const list = Object.values(rooms).sort((a, b) => b.createdAt - a.createdAt);
   return (
     <>

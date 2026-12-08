@@ -1,4 +1,5 @@
 "use client";
+import { Rooms } from "@/components/rooms/Rooms";
 import { Brand } from "@/components/Brand";
 import { Logout, ProfileForm, useAccount } from "@/components/account/AccountGate";
 
@@ -16,6 +17,7 @@ export default function Candidate() {
         <h1 className="page-title break-words">Welcome, {account.profile.name}</h1>
         <p className="description break-words">{account.user.email}</p>
       </div>
+      <Rooms mode="candidate" />
       <div className="grid gap-6 md:grid-cols-2">
         <section className="panel p-6">
           <h2 className="section-title">Interview reports</h2>

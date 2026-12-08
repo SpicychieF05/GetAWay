@@ -24,6 +24,10 @@ service cloud.firestore {
       allow update: if verifiedOwner(uid) && validProfile(request.resource.data)
         && request.resource.data.role == resource.data.role;
     }
+    // Server-written, per-user room state. No collection listing or client writes.
+    match /profiles/{uid}/interviews/{roomId} {
+      allow get: if verifiedOwner(uid) && request.time < resource.data.expiresAt;
+    }
     // No client grants for verification challenges, signaling or interview records.
   }
 }

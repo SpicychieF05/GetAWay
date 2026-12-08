@@ -1,4 +1,5 @@
 "use client";
+import { Rooms } from "@/components/rooms/Rooms";
 
 import { preview } from "@/lib/firebase/accounts";
 import Link from "next/link";
@@ -10,6 +11,7 @@ import { useLocalWorkspace } from "@/store/localWorkspace";
 
 export default function OverviewPage() {
   const rooms = useLocalWorkspace((state) => state.rooms);
+  if (!preview) return <Rooms mode="overview" />;
   const list = Object.values(rooms).sort((a, b) => b.createdAt - a.createdAt);
   return (
     <>
@@ -25,17 +27,7 @@ export default function OverviewPage() {
             View all <ArrowRight size={16} />
           </Link>
         </div>
-        {!preview ? (
-          <RoomIntro>
-            <h3 className="section-title">No interviews yet</h3>
-            <p className="description">
-              You can update your name and company while room invitations are in development.
-            </p>
-            <Link href="/recruiter/settings" className={buttonVariants({ className: "mt-6" })}>
-              Edit company profile
-            </Link>
-          </RoomIntro>
-        ) : list.length ? (
+        {list.length ? (
           <ul className="panel divide-y">
             {list.slice(0, 5).map((room) => {
               const ready = room.sessions.some((session) => session.status === "done");

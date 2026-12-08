@@ -65,20 +65,18 @@ export default function RecruiterLayout({ children }: { children: React.ReactNod
       </div>
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-4 py-6" aria-label="Recruiter">
         <p className="mb-2 px-3 text-xs text-muted-foreground">Workspace</p>
-        {pages
-          .filter((page) => !account || page.href !== "/recruiter/initialize")
-          .map(({ name, href, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={pathname === href ? "page" : undefined}
-              onClick={() => menu.current?.close()}
-              className="group flex min-h-11 items-center gap-3 rounded-lg px-3 text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground md:min-h-9 last:mt-auto"
-            >
-              <Icon size={18} className="group-aria-[current=page]:text-primary" />
-              {name}
-            </Link>
-          ))}
+        {pages.map(({ name, href, icon: Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={pathname === href ? "page" : undefined}
+            onClick={() => menu.current?.close()}
+            className="group flex min-h-11 items-center gap-3 rounded-lg px-3 text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground md:min-h-9 last:mt-auto"
+          >
+            <Icon size={18} className="group-aria-[current=page]:text-primary" />
+            {name}
+          </Link>
+        ))}
       </nav>
       <div className="flex items-center gap-3 border-t px-6 py-5 text-muted-foreground">
         <HardDrive size={18} />
