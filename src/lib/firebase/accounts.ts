@@ -16,7 +16,17 @@ function initialize() {
   const existing = getApps().find((app) => app.name === "accounts");
   const app =
     existing ??
-    initializeApp({ projectId, apiKey, authDomain: projectId + ".firebaseapp.com" }, "accounts");
+    initializeApp(
+      {
+        projectId,
+        apiKey,
+        authDomain: local
+          ? "demo-getaway.firebaseapp.com"
+          : process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || projectId + ".firebaseapp.com",
+        appId: local ? undefined : process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+      },
+      "accounts",
+    );
   const auth = getAuth(app),
     db = getFirestore(app);
   if (local && !existing) {

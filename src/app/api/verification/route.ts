@@ -8,6 +8,8 @@ function reply(message: string, status = 200) {
   return Response.json({ message }, { status, headers: { "Cache-Control": "no-store" } });
 }
 export async function POST(request: Request) {
+  if (process.env.NEXT_PUBLIC_USE_EMAIL_OTP !== "true")
+    return reply("Code verification is disabled.", 404);
   const env = process.env;
   const local =
     process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ACCOUNT_EMULATORS === "true";

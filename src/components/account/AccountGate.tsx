@@ -8,6 +8,8 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   type User,
 } from "firebase/auth";
 import { doc, getDocFromServer, setDoc } from "firebase/firestore";
@@ -40,10 +42,49 @@ export function Logout() {
   );
 }
 
+function Recovery({ back }: { back: () => void }) {
+  const [pending, setPending] = useState(false),
+    [message, setMessage] = useState("");
+  return (
+    <Screen title="Reset your password">
+      <form
+        className="space-y-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const email = String(new FormData(e.currentTarget).get("email")).trim();
+          setPending(true);
+          try {
+            await sendPasswordResetEmail(accounts()!.auth, email);
+            setMessage("If your account exists, check your inbox for a reset link.");
+          } catch {
+            setMessage("Unable to request a reset link. Please try again later.");
+          } finally {
+            setPending(false);
+          }
+        }}
+      >
+        <label className="grid gap-2">
+          Email address
+          <Input name="email" type="email" autoComplete="email" required />
+        </label>
+        <Button type="submit" disabled={pending}>
+          Send reset link
+        </Button>
+        <p role="status">{message}</p>
+      </form>
+      <button className="text-primary" onClick={back}>
+        Back to sign in
+      </button>
+    </Screen>
+  );
+}
+
 function Login() {
+  const [recover, setRecover] = useState(false);
   const [register, setRegister] = useState(false),
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
+  if (recover) return <Recovery back={() => setRecover(false)} />;
   return (
     <Screen title={register ? "Create your account" : "Sign in"}>
       <p className="description">
@@ -95,6 +136,18 @@ function Login() {
           {pending ? "Please wait…" : register ? "Create account" : "Sign in"}
         </Button>
       </form>
+      {!register && (
+        <button
+          className="block text-sm text-primary"
+          disabled={pending}
+          onClick={() => {
+            setError("");
+            setRecover(true);
+          }}
+        >
+          Forgot password?
+        </button>
+      )}
       <button
         className="text-sm text-primary"
         disabled={pending}
@@ -110,6 +163,48 @@ function Login() {
 }
 
 function Verification({ user }: { user: User }) {
+  const [message, setMessage] = useState(""),
+    [busy, setBusy] = useState(false);
+  if (process.env.NEXT_PUBLIC_USE_EMAIL_OTP === "true") return <CodeVerification user={user} />;
+  async function verify(send: boolean) {
+    setBusy(true);
+    try {
+      await user.reload();
+      if (user.emailVerified) {
+        await user.getIdToken(true);
+        location.reload();
+        return;
+      }
+      if (send) {
+        await sendEmailVerification(user);
+        setMessage("Link sent. Check your inbox and spam folder.");
+      } else setMessage("Your email is still unverified. Open the link first, then check again.");
+    } catch {
+      setMessage("Could not verify your email right now. Wait a minute and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Screen title="Verify your email">
+      <p className="description break-words">
+        Send a verification link to {user.email}. Open it, then return here to continue.
+      </p>
+      <Button className="w-full" disabled={busy} onClick={() => verify(true)}>
+        Send verification link
+      </Button>
+      <Button className="w-full" variant="outline" disabled={busy} onClick={() => verify(false)}>
+        I verified my email
+      </Button>
+      <p role="status" className="text-sm">
+        {message}
+      </p>
+      <Logout />
+    </Screen>
+  );
+}
+
+function CodeVerification({ user }: { user: User }) {
   const [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
   async function submit(code?: string) {
