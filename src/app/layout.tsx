@@ -1,10 +1,9 @@
+import { AccountGate } from "@/components/account/AccountGate";
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { GeistSans } from "geist/font/sans";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { GlobalErrorCatcher } from "@/components/GlobalErrorCatcher";
-
-const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "GetAWay",
@@ -18,9 +17,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <body className={geist.variable} suppressHydrationWarning>
+      <body className={GeistSans.variable} suppressHydrationWarning>
         <GlobalErrorCatcher />
-        {children}
+        <AccountGate>{children}</AccountGate>
         <Toaster theme="dark" position="top-right" />
       </body>
     </html>

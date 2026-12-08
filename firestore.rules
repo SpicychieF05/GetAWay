@@ -1,9 +1,29 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Keep cloud access closed until authenticated membership rules are tested.
-    match /{document=**} {
-      allow read, write: if false;
+    function verifiedOwner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'password';
     }
+    function validName(value) {
+      return value is string && value.size() <= 100 && value.matches('.*\\S.*');
+    }
+    // Private profile keyed by Auth UID. One recruiter owns one company in v1.
+    // name and company are trimmed display strings, role is fixed at signup.
+    function validProfile(data) {
+      return data.keys().hasAll(['name', 'role', 'company'])
+        && data.keys().hasOnly(['name', 'role', 'company'])
+        && validName(data.name)
+        && ((data.role == 'recruiter' && validName(data.company))
+          || (data.role == 'candidate' && data.company == ''));
+    }
+    match /profiles/{uid} {
+      allow get: if verifiedOwner(uid);
+      allow create: if verifiedOwner(uid) && validProfile(request.resource.data);
+      allow update: if verifiedOwner(uid) && validProfile(request.resource.data)
+        && request.resource.data.role == resource.data.role;
+    }
+    // No client grants for verification challenges, signaling or interview records.
   }
 }

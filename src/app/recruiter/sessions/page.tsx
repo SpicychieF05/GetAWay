@@ -1,5 +1,6 @@
 "use client";
 
+import { preview } from "@/lib/firebase/accounts";
 import Link from "next/link";
 import { ArrowUpRight, FileText, Plus } from "lucide-react";
 import { RoomId } from "@/components/Brand";
@@ -14,7 +15,15 @@ export default function SessionsPage() {
   return (
     <>
       <PageHeader title="Sessions" create={list.length > 0} />
-      {!list.length && (
+      {!preview && (
+        <RoomIntro>
+          <h2 className="section-title">No sessions yet</h2>
+          <p className="description">
+            Your interview history will appear here when secure rooms are available.
+          </p>
+        </RoomIntro>
+      )}
+      {preview && !list.length && (
         <RoomIntro>
           <h2 className="text-2xl font-medium tracking-tight">No sessions yet</h2>
           <p className="description">

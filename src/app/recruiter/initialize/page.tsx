@@ -1,5 +1,6 @@
 "use client";
 
+import { preview } from "@/lib/firebase/accounts";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Copy, Mail, Plus } from "lucide-react";
@@ -24,6 +25,16 @@ export default function InitializePage() {
     }
   }
 
+  if (!preview)
+    return (
+      <RoomIntro>
+        <h1 className="section-title">Interview invitations</h1>
+        <p className="description">
+          Secure room invitations are still in development. You can edit your company profile in
+          Settings.
+        </p>
+      </RoomIntro>
+    );
   return (
     <>
       <PageHeader title="New interview" />

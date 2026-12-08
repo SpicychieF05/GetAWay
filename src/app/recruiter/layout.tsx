@@ -1,5 +1,6 @@
 "use client";
 
+import { useAccount, Logout } from "@/components/account/AccountGate";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
@@ -41,6 +42,7 @@ function subscribeToDate(refresh: () => void) {
 }
 
 export default function RecruiterLayout({ children }: { children: React.ReactNode }) {
+  const account = useAccount();
   const pathname = usePathname();
   const menu = useRef<HTMLDialogElement>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -63,24 +65,26 @@ export default function RecruiterLayout({ children }: { children: React.ReactNod
       </div>
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-4 py-6" aria-label="Recruiter">
         <p className="mb-2 px-3 text-xs text-muted-foreground">Workspace</p>
-        {pages.map(({ name, href, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={pathname === href ? "page" : undefined}
-            onClick={() => menu.current?.close()}
-            className="group flex min-h-11 items-center gap-3 rounded-lg px-3 text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground md:min-h-9 last:mt-auto"
-          >
-            <Icon size={18} className="group-aria-[current=page]:text-primary" />
-            {name}
-          </Link>
-        ))}
+        {pages
+          .filter((page) => !account || page.href !== "/recruiter/initialize")
+          .map(({ name, href, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={pathname === href ? "page" : undefined}
+              onClick={() => menu.current?.close()}
+              className="group flex min-h-11 items-center gap-3 rounded-lg px-3 text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground md:min-h-9 last:mt-auto"
+            >
+              <Icon size={18} className="group-aria-[current=page]:text-primary" />
+              {name}
+            </Link>
+          ))}
       </nav>
       <div className="flex items-center gap-3 border-t px-6 py-5 text-muted-foreground">
         <HardDrive size={18} />
-        <div>
-          <p className="text-sm text-foreground">Local workspace</p>
-          <p className="mt-1 text-xs">Saved in this browser</p>
+        <div className="min-w-0 break-words">
+          <p className="text-sm text-foreground">{account?.profile.company ?? "Local workspace"}</p>
+          <p className="mt-1 text-xs">{account?.user.email ?? "Saved in this browser"}</p>
         </div>
       </div>
     </div>
@@ -135,7 +139,8 @@ export default function RecruiterLayout({ children }: { children: React.ReactNod
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground sm:text-[13px]">
             <CalendarDays size={16} className="hidden sm:block" />
-            <span>{date}</span>
+            <span className="hidden sm:inline">{date}</span>
+            {account && <Logout />}
           </div>
         </header>
         <main id="content" className="mx-auto max-w-[1440px] space-y-8 px-4 py-6 sm:p-8 lg:p-10">

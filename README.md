@@ -1,33 +1,32 @@
 # GetAWay
 
-GetAWay is a browser-based technical interview project for small teams and colleges. The [v1 specification](docs/v1.md) describes the planned product.
+GetAWay is a technical interview platform for small teams and colleges. The [v1 specification](docs/v1.md) describes the planned release.
 
-## Phase 0 preview
+## Phase 1 accounts
 
-Use sample data only. This build has no accounts, access control between users, cross-device room sync, AI monitoring or automatic data expiry. Anyone using the same browser profile can see its saved reports. Clearing site data removes them.
+Both roles register with email and password and verify their address with a six-digit code. Each verified user selects a permanent role. A recruiter owns one private company profile with their name and company name. Company names are display labels and confer no membership rights. Candidates can edit their own profile and return to their dashboard. Sign out before switching accounts.
 
-With Node.js 24, run `npm ci` and `npm run dev`. Open http://localhost:3000. The first build needs network access for the Geist fonts.
+Room invitations, shared reports, AI monitoring and panel permissions are still in development. Account mode blocks the old room links. No credentials are included. Without configuration the site displays a setup notice.
 
-1. Create a room under **New interview**.
-2. Open the candidate link in the same browser profile and origin. Enter sample details and review the notice.
-3. Open **Sessions** and choose **View report** to inspect the local timeline or export JSON. Older browser records retain their original storage key. Missing timestamps appear as a dash.
+## Run accounts locally
 
-The preview stores a single candidate per room. Create another room for a different candidate. A URL or interviewer query parameter is only a navigation shortcut. It grants no cloud permissions.
+Use Node.js 24, Java 21, Firebase CLI and a local SMTP test inbox on 127.0.0.1 port 1025. Webpack avoids a Firebase Admin junction failure on Windows. Geist is bundled locally.
 
-## Optional local call experiment
+1. Run `npm ci`. Copy `.env.example` to `.env.local`. Set OTP_SECRET to a new secret generated with `node -p "require('crypto').randomBytes(32).toString('hex')"`. Adjust SMTP_PORT if needed.
+2. Start the inbox. In a separate terminal run `firebase emulators:start --only auth,firestore --project demo-getaway --config firebase.emulator.json`. This loads the same rules as production against empty local databases.
+3. Run `npm run dev` and open http://127.0.0.1:3000. Create an account, click **Send code**, and enter the code from the test inbox. Finish setup and try editing the profile. Use a different email for the second role.
+4. With the emulators running, run `npm run test:accounts`. Also run `npm run lint`, `npm run build` and `npx tsc --noEmit`.
 
-The legacy one-to-one WebRTC prototype uses local Firestore signaling. Production builds disable calls. To experiment locally with the Firebase CLI and a compatible Java runtime installed, run this in a separate terminal from the project directory.
+## Access model and deployment prerequisites
 
-```sh
-firebase emulators:start --only firestore --project demo-getaway --config firebase.emulator.json
-```
+The dashboard checks provide navigation. Firestore enforces verified owner access to profiles by UID. The emulator tests cover anonymous and unverified access, reading or replacing another profile, role escalation, invalid fields, listing, deletion and access to challenges, rooms and reports. Review the rules before deployment. Existing clients relying on public signaling or legacy APIs are incompatible.
 
-Add `NEXT_PUBLIC_USE_FIRESTORE_EMULATOR=true` to your local `.env.local`, restart `npm run dev`, and open both links on localhost in separate tabs. Allow camera and microphone access for testing. The emulator binds to 127.0.0.1 port 8080. Its rules allow unauthenticated local signaling. Never deploy those rules. No public relay is configured. Screen capture controls do not guarantee transmission to the other peer.
+The verification endpoint uses a Firebase ID token, verifies the current user and sends only to the account address. Challenges use a keyed digest, expire in ten minutes, allow five guesses and are consumed transactionally. Each UID can request one code per minute and five per hour. A failed delivery counts toward this limit. Expired records become unusable but persist until overwritten. Before a public launch add expired-record cleanup, abuse protection across accounts and provider spending limits.
 
-## Verification and migration
+For a cloud environment remove all emulator and preview variables. Enable Firebase email/password authentication, configure password policy, create Firestore and review and deploy the rules to the intended project. Set NEXT_PUBLIC_FIREBASE_PROJECT_ID and NEXT_PUBLIC_FIREBASE_API_KEY from the Firebase web app. Use server-side application default credentials or FIREBASE_SERVICE_ACCOUNT as single-line service-account JSON. Set OTP_SECRET, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and SMTP_FROM for a TLS-enabled sender. Keep all server secrets out of Git and browser variables. Verify delivery and quotas before inviting users.
 
-Run `npm run lint`, `npm run build` and `npx tsc --noEmit`. Use `npm start` to inspect a production build.
+## Isolated legacy preview
 
-Phase 0 removed the legacy room, session, OTP, analytics, settings, trust and report API handlers. External clients relying on them will receive 404 responses. Simulated scoring and report compilation were removed. The checked-in production Firestore rules deny all client access pending authenticated, role-scoped rules. Deploying them now would block existing clients. Changes in this checkout do not affect deployed rules.
+For UI testing only, use a separate development environment with NEXT_PUBLIC_LOCAL_PREVIEW=true and no account or cloud credentials. This mode stores unprotected sample rooms in browser storage. Use fake data. The original browser storage key remains available in preview mode. Create a room and open its candidate link in the same browser profile. Sessions can export JSON.
 
-The baseline commit is `26f88e0daff625bb420fc071144f8801025c0287`. The separate recovery bundle contains Git history, excluding local browser data, cloud data and untracked credentials.
+The optional one-to-one WebRTC experiment uses NEXT_PUBLIC_USE_FIRESTORE_EMULATOR=true and `firebase emulators:start --only firestore --project demo-getaway --config firebase.preview.json` on port 8080. Stop account emulators first. Never deploy the permissive preview rules. Both preview flags are disabled in production builds.

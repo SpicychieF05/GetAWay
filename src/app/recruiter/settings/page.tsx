@@ -1,5 +1,6 @@
 "use client";
 
+import { useAccount, ProfileForm } from "@/components/account/AccountGate";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/recruiter/Workspace";
@@ -8,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { useLocalWorkspace } from "@/store/localWorkspace";
 
 export default function SettingsPage() {
+  const account = useAccount();
   const settings = useLocalWorkspace((state) => state.settings);
   const update = useLocalWorkspace((state) => state.updateSettings);
   const [draft, setDraft] = useState<Partial<typeof settings>>({});
@@ -15,7 +17,13 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" description="These preferences are saved in this browser" />
+      <PageHeader title="Settings" />
+      {account && (
+        <section className="panel max-w-4xl space-y-5 p-6">
+          <h2 className="section-title">Company profile</h2>
+          <ProfileForm {...account} />
+        </section>
+      )}
       <form
         className="panel max-w-4xl divide-y"
         onSubmit={(event) => {

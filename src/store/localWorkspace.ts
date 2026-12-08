@@ -1,3 +1,4 @@
+import { preview } from "@/lib/firebase/accounts";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -97,6 +98,13 @@ export const useLocalWorkspace = create<LocalWorkspaceState>()(
     {
       // Keep the original key so existing local reports remain readable.
       name: "getaway-mock-storage",
+      skipHydration: !preview,
+      merge: (saved, current) => ({
+        ...current,
+        rooms: {},
+        settings: { micEnabled: true, cameraEnabled: true },
+        ...(saved as Partial<LocalWorkspaceState>),
+      }),
     },
   ),
 );
