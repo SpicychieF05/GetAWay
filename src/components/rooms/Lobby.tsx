@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+const VideoCall = dynamic(() => import("./VideoCall"), { ssr: false });
 import { doc, onSnapshot } from "firebase/firestore";
 import { Brand } from "@/components/Brand";
 import { useAccount, Logout } from "@/components/account/AccountGate";
@@ -108,6 +110,7 @@ export function Lobby({ id }: { id: string }) {
     setError("");
     try {
       const res = await requestRoom(action, { id, ...fields });
+      if (res.warning) setError(res.warning);
       if (action === "join") {
         history.replaceState(history.state, "", location.pathname);
         setInvite("");
@@ -204,6 +207,7 @@ export function Lobby({ id }: { id: string }) {
             </p>
           ) : (
             <>
+              {room.sessionId && room.mediaId && <VideoCall key={room.mediaId} view={room} />}
               <div className="grid gap-6 md:grid-cols-[1.45fr_1fr]">
                 <div className="space-y-5">
                   {controls ? (
@@ -334,7 +338,9 @@ export function Lobby({ id }: { id: string }) {
                       <p className="description">
                         {room.status === "waiting"
                           ? "Your status will update here when the host admits you."
-                          : "Admission is confirmed. Video is not enabled in this lobby build."}
+                          : room.sessionId
+                            ? "Use the video controls above to connect."
+                            : "Video opens when the host admits a candidate."}
                       </p>
                       <Button
                         variant="outline"

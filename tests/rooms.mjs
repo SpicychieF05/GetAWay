@@ -95,18 +95,35 @@ test("authenticated scheduling, private lobby, concurrent admission and expiring
   const results = await Promise.all([a, b].map((u) => api(host, "admit", { target: u.uid })));
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
   const [active, waiting] = results[0].status === 200 ? [a, b] : [b, a];
-  const sessionId = (await view(active)).sessionId;
+  const { sessionId, mediaId } = await view(active);
+  assert(mediaId);
+  assert.equal((await view(waiting)).mediaId, null);
+  assert.equal(
+    (await api(waiting, "video", { sessionId, mediaId, seat: "host", uid: host.uid })).status,
+    403,
+  );
+  assert.equal((await api(active, "video", { sessionId, mediaId: "stale" })).status, 409);
   assert(sessionId);
   assert.equal((await view(waiting)).sessionId, null);
   await ok(host, "settings", { permissions: { ...permissions, screen: true } });
   assert.equal((await view(waiting)).permissions.screen, true);
   await ok(host, "finish", { sessionId });
   await ok(host, "admit", { target: waiting.uid });
-  assert.notEqual((await view(waiting)).sessionId, sessionId);
+  const second = await view(waiting);
+  assert.notEqual(second.sessionId, sessionId);
+  assert.notEqual(second.mediaId, mediaId);
+  assert.equal((await api(active, "video", { sessionId, mediaId })).status, 409);
   assert.equal((await api(host, "finish", { sessionId })).status, 409);
   assert.equal((await view(active)).status, "finished");
   await ok(host, "remove", { target: panel.uid });
   assert.equal((await view(panel)).seat, "panel");
+  const rotated = await view(waiting);
+  assert.equal(rotated.sessionId, second.sessionId);
+  assert.notEqual(rotated.mediaId, second.mediaId);
+  assert.equal(
+    (await api(panel, "video", { sessionId: rotated.sessionId, mediaId: rotated.mediaId })).status,
+    403,
+  );
   for (let i = 0; i < 4; i++)
     await ok(await account("recruiter"), "join", { token: await invite("panel") });
   assert.equal((await api(panel, "join", { token: await invite("panel") })).status, 409);

@@ -24,6 +24,7 @@ export type RoomView = RoomInfo & {
   seat: Seat;
   status: "waiting" | "active" | "joined" | "finished" | "removed" | "ended";
   sessionId: string | null;
+  mediaId: string | null;
   host?: HostDetails;
 };
 export const hour = 3600000;

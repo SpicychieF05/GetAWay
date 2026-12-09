@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:accounts": "node --test --test-force-exit tests/accounts.mjs",
+    "test:video": "node tests/video.mjs",
     "test:livekit": "node --env-file-if-exists=.env.local tests/livekit.mjs"
   },
   "dependencies": {

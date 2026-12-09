@@ -2,7 +2,7 @@
 
 GetAWay is a technical interview platform for small teams and colleges. The [v1 specification](docs/v1.md) describes the planned release.
 
-## Phase 2 accounts and interview rooms
+## Accounts, interview rooms and video calls
 
 Both roles register with email and password and verify their address with a Firebase email link. Each verified user selects a permanent role. A recruiter owns one private company profile with their name and company name. Company names are display labels and confer no membership rights. Candidates can edit their own profile and return to their dashboard. Sign out before switching accounts.
 
@@ -10,7 +10,7 @@ Recruiters can schedule or create a room, download a calendar file and issue one
 
 The host can start early, change room requirements, lock new joins, admit one candidate at a time, finish sessions, remove participants and close the room. Each candidate sees only their own status. A removed participant needs a new link. The optional panel has four guest seats plus the host. The queue holds ten people independently of the active session. Each admission has a new session ID.
 
-The hosted-demo defaults are three rooms per recruiter per UTC day, scheduling up to 90 days ahead, up to 100 invitation links per room, and 60 minutes from host start. Unstarted rooms close 24 hours after their scheduled time. The server rejects expired room actions. Session expiry metadata is recorded at completion. Automated deletion, video inside the lobby, enforcement of device requirements, AI monitoring and shared reports remain future phases. Use fictional data during testing.
+The hosted-demo defaults are three rooms per recruiter per UTC day, scheduling up to 90 days ahead, up to 100 invitation links per room, and 60 minutes from host start. Unstarted rooms close 24 hours after their scheduled time. The server rejects expired room actions. Session expiry metadata is recorded at completion. Automated deletion, AI monitoring and shared reports remain future phases. Use fictional data during testing.
 
 ## Run accounts locally
 
@@ -36,6 +36,12 @@ The room API requires server credentials in addition to the public web configura
 Leave NEXT_PUBLIC_USE_EMAIL_OTP unset for Firebase links. To opt into codes set it to true at build time and runtime. Provide application default credentials or FIREBASE_SERVICE_ACCOUNT as single-line service-account JSON, a random OTP_SECRET of at least 32 characters, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and SMTP_FROM. Keep server secrets out of Git and browser variables.
 
 The verification endpoint uses a Firebase ID token, verifies the current user and sends only to the account address. Challenges use a keyed digest, expire in ten minutes, allow five guesses and are consumed transactionally. Each UID can request one code per minute and five per hour. A failed delivery counts toward this limit. Expired records become unusable but persist until overwritten. Before a public launch add expired-record cleanup, abuse protection across accounts and provider spending limits.
+
+## Interview video
+
+After the host admits a candidate, the host, panel and candidate can preview their devices and join the call. The lobby uses a separate LiveKit room for each candidate session. Candidates must enable required devices to join. Requirement changes during a call surface as a prompt. Participants can mute, turn off their camera, share their screen and leave video without leaving the lobby. The app shows reconnecting status and offers a fresh join after disconnect. Removing a panelist resets the media room, so remaining participants rejoin from the lobby.
+
+For local end-to-end testing, run Firebase emulators and a loopback-only LiveKit development server. Start Next.js on port 3232 with NEXT_PUBLIC_LIVEKIT_URL=ws://127.0.0.1:17880 and the local server's development credentials. Run `npm run test:video` with Chrome installed. This path uses synthetic camera, microphone and screen media. Account emulator mode rejects cloud LiveKit endpoints.
 
 ## LiveKit connectivity test
 

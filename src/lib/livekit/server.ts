@@ -28,9 +28,9 @@ export function liveKitServer() {
   return {
     url,
     rooms,
-    async joinToken(room: string, identity: string) {
+    async joinToken(room: string, identity: string, name?: string, seat?: string, ttl = 120) {
       if (!room.trim() || !identity.trim()) throw new Error("Missing room or identity");
-      const token = new AccessToken(key, secret, { identity, ttl: "2m" });
+      const token = new AccessToken(key, secret, { identity, name, metadata: seat, ttl });
       token.addGrant({
         roomJoin: true,
         room,

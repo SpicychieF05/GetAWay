@@ -27,7 +27,7 @@ export async function requestRoom(action: string, fields: Record<string, unknown
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Unable to update room.");
-  return data as { rooms: RoomView[]; id: string; token: string };
+  return data as { rooms: RoomView[]; id: string; token: string; url: string; warning?: string };
 }
 export function Requirements({
   value,

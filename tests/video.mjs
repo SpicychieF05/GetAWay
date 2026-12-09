@@ -1,0 +1,179 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+import { initializeApp, deleteApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099";
+process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8181";
+const app = initializeApp({ projectId: "demo-getaway" }),
+  auth = getAuth(app),
+  db = getFirestore(app);
+(async () => {
+  const browser = await chromium.launch({
+    channel: "chrome",
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+    ],
+  });
+  const base = "http://127.0.0.1:" + (process.env.GETAWAY_VIDEO_TEST_PORT || "3232"),
+    btn = (p, name) => p.getByRole("button", { name, exact: true }),
+    see = (p, text) => p.getByText(text, { exact: true }).first().waitFor(),
+    pages = [];
+  try {
+    async function login(role) {
+      const p = await browser.newPage({
+        viewport: { width: role === "candidate" ? 390 : 1360, height: 1300 },
+      });
+      pages.push(p);
+      p.setDefaultTimeout(75000);
+      await p.addInitScript(() => {
+        // Never capture a real desktop in automated checks.
+        Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
+          value: async () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 640;
+            canvas.height = 360;
+            const ctx = canvas.getContext("2d");
+            const timer = setInterval(() => {
+              ctx.fillStyle = "teal";
+              ctx.fillRect(0, 0, 640, 360);
+              ctx.fillStyle = "white";
+              ctx.fillText(String(Date.now()), 100, 80);
+            }, 100);
+            const stream = canvas.captureStream(10);
+            stream.getVideoTracks()[0].addEventListener("ended", () => clearInterval(timer));
+            return stream;
+          },
+        });
+      });
+      const email = crypto.randomUUID() + "@example.test",
+        password = crypto.randomUUID();
+      const { uid } = await auth.createUser({ email, password, emailVerified: true });
+      await db.doc("profiles/" + uid).set({
+        role,
+        name: role === "candidate" ? "Asha" : "Chris",
+        company: role === "candidate" ? "" : "Acme",
+      });
+      await p.goto(base);
+      await p.getByLabel("Email address").fill(email);
+      await p.getByLabel("Password").fill(password);
+      await btn(p, "Sign in").click();
+      await see(p, role === "candidate" ? "Welcome, Asha" : "Interview overview");
+      return p;
+    }
+    const host = await login("recruiter");
+    const candidate = await login("candidate");
+    await host.getByText("New interview", { exact: true }).last().click();
+    await host.getByLabel("Interview title").fill("Frontend engineer");
+    await btn(host, "Schedule for later").click();
+    const dt = new Date(Date.now() + 3600000);
+    await host
+      .locator("[name=date]")
+      .fill(new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+    await host.getByLabel(/Allow up to/).check();
+    await btn(host, "Schedule interview").click();
+    await btn(host, "Invite candidate").click();
+    const invite = await host.getByLabel("Single-use link").inputValue();
+    assert(invite.includes("#"));
+    await candidate.goto(invite);
+    await btn(candidate, "Accept invitation").click();
+    await see(candidate, "You’re in the waiting room");
+    await see(host, "Asha");
+    assert(await btn(host, "Admit").isDisabled());
+    assert.equal(await btn(candidate, "Join video").count(), 0);
+    const panel = await login("recruiter");
+    await btn(host, "Invite interviewer").click();
+    await see(host, "Interviewer invitation · Single use");
+    await panel.goto(await host.getByLabel("Single-use link").inputValue());
+    await btn(panel, "Accept invitation").click();
+    await see(panel, "You’ve joined the panel");
+    await btn(host, "Skip note and start early").click();
+    await btn(host, "Admit").click();
+    await see(candidate, "You’ve been admitted");
+    assert(!candidate.url().includes("#"));
+
+    const join = async (p) => {
+      await btn(p, "Check devices").click();
+      await btn(p, "Join video").click();
+      await p
+        .getByText(/Connected ·/)
+        .first()
+        .waitFor();
+    };
+    await candidate.getByLabel("Camera", { exact: true }).uncheck();
+    assert(await btn(candidate, "Join video").isDisabled());
+    await candidate.getByLabel("Camera", { exact: true }).check();
+    for (const page of pages) await join(page);
+    const media = async (p, n) =>
+      p.waitForFunction(
+        (n) =>
+          Array.from(document.querySelectorAll("video")).filter(
+            (v) => v.videoWidth > 0 && v.currentTime > 0,
+          ).length >= n &&
+          Array.from(document.querySelectorAll("audio")).filter(
+            (a) => a.srcObject?.active && a.currentTime > 0,
+          ).length >=
+            n - 1,
+        n,
+        { timeout: 25000 },
+      );
+    await Promise.all(pages.map((p) => media(p, 3)));
+    console.log("Three participants received live audio and video");
+    await btn(candidate, "Mute").click();
+    await btn(candidate, "Unmute").click();
+    await btn(candidate, "Camera off").click();
+    await btn(candidate, "Camera on").click();
+    await btn(host, "Share screen").click();
+    await btn(host, "Stop sharing").waitFor();
+    await candidate.waitForFunction(
+      () =>
+        document.querySelectorAll("video").length === 4 &&
+        document.querySelector("video").videoWidth > 0,
+    );
+    await btn(host, "Stop sharing").click();
+    await btn(panel, "Leave video").click();
+    await see(host, "Video interview · 2/6");
+    await join(panel);
+    await media(panel, 3);
+    await btn(host, "Remove").click();
+    await see(panel, "You have left this room.");
+    await btn(host, "Check devices").waitFor();
+    await btn(candidate, "Check devices").waitFor();
+    await host.getByLabel("Screen sharing").check();
+    await btn(host, "Save requirements").click();
+    await btn(candidate, "Share screen and join").waitFor();
+    await join(host);
+    await btn(candidate, "Check devices").click();
+    await btn(candidate, "Share screen and join").click();
+    await media(candidate, 2);
+    await host.waitForFunction(
+      () =>
+        document.querySelectorAll("video").length === 3 &&
+        document.querySelector("video").videoWidth > 0,
+    );
+    await btn(candidate, "Stop sharing").click();
+    await candidate.getByText(/The host requires screen sharing/).waitFor();
+    await btn(host, "Finish session").click();
+    await see(candidate, "Your session has finished.");
+    assert.equal(await candidate.locator("video").count(), 0);
+    console.log("PASS controls, screen sharing, rejoin, panel removal and session cleanup");
+  } catch (e) {
+    console.error(e.name, e.message.split("\n")[0].slice(0, 100));
+    for (const p of pages)
+      console.log(
+        (
+          await p
+            .locator("body")
+            .innerText({ timeout: 2000 })
+            .catch(() => "")
+        ).slice(0, 300),
+      );
+    process.exitCode = 1;
+  } finally {
+    await browser.close();
+    await db.terminate();
+    await deleteApp(app);
+  }
+})();
