@@ -1,8 +1,10 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
-import { Building2, GraduationCap, Eye, EyeOff } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { AccountArt } from "./AccountArt";
+import { prepareDemoCandidate } from "@/lib/firebase/demoCandidate";
+import { ArrowUpRight, Building2, GraduationCap, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import {
   createUserWithEmailAndPassword,
@@ -14,7 +16,7 @@ import {
   type User,
 } from "firebase/auth";
 import { doc, getDocFromServer, runTransaction, setDoc } from "firebase/firestore";
-import { accounts, type Profile } from "@/lib/firebase/accounts";
+import { accounts, demoCandidate, type Profile } from "@/lib/firebase/accounts";
 import { Brand } from "@/components/Brand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,6 +92,9 @@ function PasswordField({ register }: { register: boolean }) {
         <Input
           id="password"
           name="password"
+          placeholder={
+            register ? "At least 8 characters" : (demoCandidate?.password ?? "Your password")
+          }
           className="pr-12"
           type={visible ? "text" : "password"}
           minLength={register ? 8 : undefined}
@@ -258,90 +263,174 @@ function readProfile(data: FormData, role: Profile["role"]): Profile {
 function Login({ signup }: { signup: boolean }) {
   const [recover, setRecover] = useState(false);
   const [role, setRole] = useState<Profile["role"]>();
+  const path = usePathname();
+  const router = useRouter();
   const [register, setRegister] = useState(signup),
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
   if (recover) return <Recovery back={() => setRecover(false)} />;
   return (
-    <Screen title={register ? "Create your account" : "Sign in"}>
-      <p className="description">
-        {register
-          ? "Choose how you’ll use GetAWay. Your account type is permanent."
-          : "Use your GetAWay email and password."}
-      </p>
-      {register && <RolePicker role={role} choose={setRole} />}
-      {(!register || role) && (
-        <form
-          className="space-y-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const data = new FormData(e.currentTarget);
-            setPending(true);
-            setError("");
-            try {
-              const email = String(data.get("email")).trim();
-              const password = String(data.get("password"));
-              const { auth } = accounts()!;
-              if (register && role) {
-                const draft = readProfile(data, role);
-                const { user } = await createUserWithEmailAndPassword(auth, email, password);
-                // Keep only profile fields across verification reloads. Storage may be disabled.
-                try {
-                  sessionStorage.setItem("signup:" + user.uid, JSON.stringify(draft));
-                } catch {
-                  // The verified account can finish setup manually.
+    <main className="mx-auto flex min-h-dvh max-w-[1440px] flex-col px-5 py-6 sm:px-10 lg:px-14">
+      <header className="flex items-center justify-between">
+        <Link href="/">
+          <Brand />
+        </Link>
+        <Link className="text-muted-foreground hover:text-primary" href="/">
+          Back to home
+        </Link>
+      </header>
+      <div className="my-auto grid items-stretch gap-4 py-4 lg:py-7 lg:grid-cols-[0.94fr_1.06fr] lg:gap-12 xl:gap-20">
+        <aside
+          className={
+            "order-last flex items-center justify-center gap-3 rounded-[2rem] px-4 py-4 text-center text-[#17221f] lg:order-first lg:flex-col lg:gap-4 lg:min-h-[min(72dvh,680px)] lg:px-9 lg:py-10 " +
+            (register ? "bg-[#cbbfff]" : "bg-[#84e6c8]")
+          }
+        >
+          <p className="hidden max-w-md text-3xl font-semibold tracking-[-.045em] text-balance lg:block lg:text-[clamp(2rem,3.2vw,3.35rem)] lg:leading-[1.05]">
+            {register
+              ? "Which side of the table are you on?"
+              : "Your interview room is one sign-in away."}
+          </p>
+          <div className="flex w-1/3 max-w-44 shrink-0 justify-center lg:w-full lg:max-w-md">
+            <AccountArt signup={register} />
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <span className="text-sm font-medium lg:text-base">
+              {register ? "Already have an account?" : "Don’t have an account?"}
+            </span>
+            <button
+              type="button"
+              disabled={pending}
+              className="inline-flex items-center gap-3 rounded-full bg-[#17221f] px-6 py-3 font-semibold text-white hover:bg-[#30443e] focus-visible:outline-black"
+              onClick={() => {
+                if (path === "/login" || path === "/signup") {
+                  router.push(register ? "/login" : "/signup");
+                  return;
                 }
-              } else if (!register) {
-                await signInWithEmailAndPassword(auth, email, password);
-              }
-            } catch {
-              setError(
+                setRegister(!register);
+                setRole(undefined);
+                setError("");
+                window.scrollTo(0, 0);
+              }}
+            >
+              {register ? "Sign in" : "Sign up"} <ArrowUpRight size={18} />
+            </button>
+          </div>
+        </aside>
+        <section
+          className={
+            "mx-auto w-full self-center space-y-6 py-4 " + (register ? "max-w-xl" : "max-w-md")
+          }
+        >
+          <h1 className="text-4xl font-semibold tracking-[-.05em] sm:text-5xl">
+            {register ? "Create your account" : "Sign in"}
+          </h1>
+          <p className="description">
+            {register
+              ? "Choose how you’ll use GetAWay. Your account type is permanent."
+              : "Use your GetAWay email and password."}
+          </p>
+          {register && <RolePicker role={role} choose={setRole} />}
+          {(!register || role) && (
+            <form
+              className={
                 register
-                  ? "Could not create your account. Check your email and password or try signing in."
-                  : "Sign-in failed. Check your email and password.",
-              );
-            } finally {
-              setPending(false);
-            }
-          }}
-        >
-          <label className="grid gap-2">
-            Email address
-            <Input name="email" type="email" autoComplete="email" required />
-          </label>
-          {register && role && <ProfileFields role={role} />}
-          <PasswordField key={String(register)} register={register} />
-          {register && <p className="description">Use at least 8 characters.</p>}
-          {error && <p role="alert">{error}</p>}
-          <Button className="w-full" disabled={pending} type="submit">
-            {pending ? "Please wait…" : register ? "Create account" : "Sign in"}
-          </Button>
-        </form>
-      )}
-      {!register && (
-        <button
-          className="block text-sm text-primary"
-          disabled={pending}
-          onClick={() => {
-            setError("");
-            setRecover(true);
-          }}
-        >
-          Forgot password?
-        </button>
-      )}
-      <button
-        className="text-sm text-primary"
-        disabled={pending}
-        onClick={() => {
-          setRegister(!register);
-          setRole(undefined);
-          setError("");
-        }}
-      >
-        {register ? "Already registered? Sign in" : "Create an account"}
-      </button>
-    </Screen>
+                  ? "grid gap-4 sm:grid-cols-2 [&>div]:sm:col-span-2 [&>button]:sm:col-span-2 [&>p]:sm:col-span-2 [&>label]:min-w-0"
+                  : "space-y-5"
+              }
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const data = new FormData(e.currentTarget);
+                setPending(true);
+                setError("");
+                try {
+                  const demo =
+                    (e.nativeEvent as SubmitEvent).submitter?.id === "demo-login"
+                      ? demoCandidate
+                      : null;
+                  const email = demo?.email ?? String(data.get("email")).trim();
+                  const password = demo?.password ?? String(data.get("password"));
+                  const { auth } = accounts()!;
+                  if (register && role) {
+                    const draft = readProfile(data, role);
+                    const { user } = await createUserWithEmailAndPassword(auth, email, password);
+                    // Keep only profile fields across verification reloads. Storage may be disabled.
+                    try {
+                      sessionStorage.setItem("signup:" + user.uid, JSON.stringify(draft));
+                    } catch {
+                      // The verified account can finish setup manually.
+                    }
+                  } else if (!register) {
+                    if (
+                      demoCandidate &&
+                      email === demoCandidate.email &&
+                      password === demoCandidate.password
+                    ) {
+                      await prepareDemoCandidate();
+                    }
+                    await signInWithEmailAndPassword(auth, email, password);
+                  }
+                } catch {
+                  setError(
+                    register
+                      ? "Could not create your account. Check your email and password or try signing in."
+                      : "Sign-in failed. Check your email and password.",
+                  );
+                } finally {
+                  setPending(false);
+                }
+              }}
+            >
+              <label className="grid gap-2">
+                Email address
+                <Input
+                  name="email"
+                  type="email"
+                  placeholder={
+                    register ? "you@example.com" : (demoCandidate?.email ?? "you@example.com")
+                  }
+                  autoComplete="email"
+                  required
+                />
+              </label>
+              {register && role && <ProfileFields role={role} />}
+              <PasswordField key={String(register)} register={register} />
+              {error && <p role="alert">{error}</p>}
+              <Button
+                className="h-12 w-full rounded-full text-base"
+                disabled={pending}
+                type="submit"
+              >
+                {pending ? "Please wait…" : register ? "Create account" : "Sign in"}
+              </Button>
+              {!register && demoCandidate && (
+                <button
+                  className="text-sm text-primary hover:underline"
+                  type="submit"
+                  id="demo-login"
+                  formNoValidate
+                  disabled={pending}
+                >
+                  Sign in as demo candidate
+                </button>
+              )}
+            </form>
+          )}
+          {!register && (
+            <button
+              className="block text-sm text-primary"
+              disabled={pending}
+              onClick={() => {
+                setError("");
+                setRecover(true);
+              }}
+            >
+              Forgot password?
+            </button>
+          )}
+        </section>
+      </div>
+    </main>
   );
 }
 

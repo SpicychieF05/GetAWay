@@ -13,6 +13,11 @@ export type Profile = {
 const local =
   process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ACCOUNT_EMULATORS === "true";
 
+export const demoCandidate =
+  process.env.NODE_ENV === "development" && local
+    ? { email: "candidate@getaway.test", password: "GetAWayDemo26!" }
+    : null;
+
 function initialize() {
   const projectId = local ? "demo-getaway" : process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
   const apiKey = local ? "demo-key" : process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
