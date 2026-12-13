@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { FirebaseError } from "firebase/app";
 import { usePathname, useRouter } from "next/navigation";
 import { AccountArt } from "./AccountArt";
 import { prepareDemoCandidate } from "@/lib/firebase/demoCandidate";
@@ -260,11 +261,42 @@ function readProfile(data: FormData, role: Profile["role"]): Profile {
   return { role, name, company: "", stage: field("stage"), ...(domain ? { domain } : {}) };
 }
 
+function accountError(error: unknown, signingUp: boolean) {
+  const code = error instanceof FirebaseError ? error.code : "";
+  switch (code) {
+    case "auth/email-already-in-use":
+      return "This email already has an account. Sign in with your existing password.";
+    case "auth/invalid-email":
+      return "Enter a valid email address.";
+    case "auth/weak-password":
+    case "auth/password-does-not-meet-requirements":
+      return "Choose a stronger password with at least 8 characters, a number and a symbol.";
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+      return "The email or password didn’t match. Check both or reset your password.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Wait a few minutes before trying again.";
+    case "auth/network-request-failed":
+      return demoCandidate
+        ? "Check that the local Firebase emulators are running."
+        : "Couldn’t reach the sign-in service. Check your connection and retry.";
+    case "auth/user-disabled":
+      return "This account is disabled. Contact the site administrator.";
+    default:
+      return (
+        (signingUp ? "Couldn’t create your account." : "Couldn’t sign in.") +
+        (code ? " Firebase reported " + code + "." : " Please retry in a moment.")
+      );
+  }
+}
+
 function Login({ signup }: { signup: boolean }) {
   const [recover, setRecover] = useState(false);
   const [role, setRole] = useState<Profile["role"]>();
   const path = usePathname();
   const router = useRouter();
+  const [existingEmail, setExistingEmail] = useState("");
   const [register, setRegister] = useState(signup),
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
@@ -307,6 +339,7 @@ function Login({ signup }: { signup: boolean }) {
                   router.push(register ? "/login" : "/signup");
                   return;
                 }
+                setExistingEmail("");
                 setRegister(!register);
                 setRole(undefined);
                 setError("");
@@ -343,39 +376,46 @@ function Login({ signup }: { signup: boolean }) {
                 const data = new FormData(e.currentTarget);
                 setPending(true);
                 setError("");
+                const action = (e.nativeEvent as SubmitEvent).submitter?.id;
+                const demo = action === "demo-login" ? demoCandidate : null;
+                const email = (demo?.email ?? String(data.get("email"))).trim().toLowerCase();
+                const password = demo?.password ?? String(data.get("password"));
+                const signingUp = register && !demo && action !== "existing-login";
+                const isDemo = demoCandidate && email === demoCandidate.email;
                 try {
-                  const demo =
-                    (e.nativeEvent as SubmitEvent).submitter?.id === "demo-login"
-                      ? demoCandidate
-                      : null;
-                  const email = demo?.email ?? String(data.get("email")).trim();
-                  const password = demo?.password ?? String(data.get("password"));
+                  if (email.endsWith("@getaway.test") && !isDemo) {
+                    setError(
+                      "The demo account is available only on the local development site. Use your own email here.",
+                    );
+                    return;
+                  }
+                  if (isDemo && signingUp) {
+                    setExistingEmail(email);
+                    setError(
+                      "This address belongs to the demo candidate. Use the demo button to sign in.",
+                    );
+                    return;
+                  }
                   const { auth } = accounts()!;
-                  if (register && role) {
+                  if (signingUp && role) {
                     const draft = readProfile(data, role);
                     const { user } = await createUserWithEmailAndPassword(auth, email, password);
-                    // Keep only profile fields across verification reloads. Storage may be disabled.
                     try {
                       sessionStorage.setItem("signup:" + user.uid, JSON.stringify(draft));
                     } catch {
                       // The verified account can finish setup manually.
                     }
-                  } else if (!register) {
-                    if (
-                      demoCandidate &&
-                      email === demoCandidate.email &&
-                      password === demoCandidate.password
-                    ) {
+                  } else {
+                    if (isDemo && password === demoCandidate?.password) {
                       await prepareDemoCandidate();
                     }
                     await signInWithEmailAndPassword(auth, email, password);
                   }
-                } catch {
-                  setError(
-                    register
-                      ? "Could not create your account. Check your email and password or try signing in."
-                      : "Sign-in failed. Check your email and password.",
-                  );
+                } catch (err) {
+                  if (err instanceof FirebaseError && err.code === "auth/email-already-in-use") {
+                    setExistingEmail(email);
+                  }
+                  setError(accountError(err, signingUp));
                 } finally {
                   setPending(false);
                 }
@@ -386,6 +426,11 @@ function Login({ signup }: { signup: boolean }) {
                 <Input
                   name="email"
                   type="email"
+                  onChange={(event) => {
+                    const address = event.currentTarget.value.trim().toLowerCase();
+                    setExistingEmail(register && address === demoCandidate?.email ? address : "");
+                    setError("");
+                  }}
                   placeholder={
                     register ? "you@example.com" : (demoCandidate?.email ?? "you@example.com")
                   }
@@ -395,15 +440,32 @@ function Login({ signup }: { signup: boolean }) {
               </label>
               {register && role && <ProfileFields role={role} />}
               <PasswordField key={String(register)} register={register} />
-              {error && <p role="alert">{error}</p>}
-              <Button
-                className="h-12 w-full rounded-full text-base"
-                disabled={pending}
-                type="submit"
-              >
-                {pending ? "Please wait…" : register ? "Create account" : "Sign in"}
-              </Button>
-              {!register && demoCandidate && (
+              {error && (
+                <p role="alert" className="text-destructive">
+                  {error}
+                </p>
+              )}
+              {existingEmail && existingEmail !== demoCandidate?.email && (
+                <Button
+                  id="existing-login"
+                  type="submit"
+                  formNoValidate
+                  disabled={pending}
+                  className="h-12 w-full rounded-full"
+                >
+                  Sign in with these details
+                </Button>
+              )}
+              {!existingEmail && (
+                <Button
+                  className="h-12 w-full rounded-full text-base"
+                  disabled={pending}
+                  type="submit"
+                >
+                  {pending ? "Please wait…" : register ? "Create account" : "Sign in"}
+                </Button>
+              )}
+              {demoCandidate && (!register || existingEmail === demoCandidate.email) && (
                 <button
                   className="text-sm text-primary hover:underline"
                   type="submit"
@@ -643,7 +705,10 @@ export function AccountGate({ children }: { children: ReactNode }) {
   if (session === "error")
     return (
       <Screen title="Profile unavailable">
-        <p>Check your connection and Firebase settings.</p>
+        <p>
+          You’re signed in, but GetAWay couldn’t load or save your profile. Retry here with the same
+          account.
+        </p>
         <Button onClick={() => location.reload()}>Retry</Button> <Logout />
       </Screen>
     );
