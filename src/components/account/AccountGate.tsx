@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { Building2, GraduationCap, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import {
   createUserWithEmailAndPassword,
@@ -13,7 +13,7 @@ import {
   sendPasswordResetEmail,
   type User,
 } from "firebase/auth";
-import { doc, getDocFromServer, setDoc } from "firebase/firestore";
+import { doc, getDocFromServer, runTransaction, setDoc } from "firebase/firestore";
 import { accounts, type Profile } from "@/lib/firebase/accounts";
 import { Brand } from "@/components/Brand";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -121,8 +121,143 @@ function PasswordField({ register }: { register: boolean }) {
   );
 }
 
+function RolePicker({
+  role,
+  choose,
+}: {
+  role?: Profile["role"];
+  choose: (role: Profile["role"]) => void;
+}) {
+  return (
+    <fieldset className="grid grid-cols-2 gap-3">
+      <legend className="mb-3 font-medium">Choose your account type</legend>
+      {(["recruiter", "candidate"] as const).map((option) => (
+        <label
+          key={option}
+          className="flex cursor-pointer flex-col gap-2 rounded-xl border p-4 has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-2"
+        >
+          <span className="flex justify-between text-primary">
+            {option === "recruiter" ? <Building2 /> : <GraduationCap />}
+            <input
+              required
+              type="radio"
+              name="role"
+              className="accent-primary"
+              checked={role === option}
+              onChange={() => choose(option)}
+            />
+          </span>
+          {option === "recruiter" ? "Business" : "Candidate"}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function ProfileFields({ role, profile }: { role: Profile["role"]; profile?: Profile }) {
+  return (
+    <>
+      <label className="grid gap-2">
+        Full name
+        <Input
+          name="name"
+          required
+          maxLength={100}
+          pattern=".*\S.*"
+          defaultValue={profile?.name}
+          autoComplete="name"
+        />
+      </label>
+      {role === "recruiter" ? (
+        <>
+          <label className="grid gap-2">
+            Company name
+            <Input
+              name="company"
+              required
+              maxLength={100}
+              pattern=".*\S.*"
+              defaultValue={profile?.company}
+              autoComplete="organization"
+            />
+          </label>
+          <label className="grid gap-2">
+            Company type
+            <Input
+              name="companyType"
+              required
+              maxLength={100}
+              pattern=".*\S.*"
+              defaultValue={profile?.companyType}
+              placeholder="Software and web services"
+            />
+          </label>
+        </>
+      ) : (
+        <>
+          <label className="grid gap-2">
+            Career stage
+            <select
+              name="stage"
+              required
+              defaultValue={profile?.stage ?? ""}
+              className="h-11 rounded-lg border border-input bg-background px-3"
+            >
+              <option value="" disabled>
+                Select your stage
+              </option>
+              {[
+                "Student",
+                "Recent graduate",
+                "Working professional",
+                "Career changer",
+                "Other",
+              ].map((stage) => (
+                <option key={stage}>{stage}</option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-2">
+            Domain (optional)
+            <Input
+              name="domain"
+              list="domains"
+              maxLength={100}
+              defaultValue={profile?.domain}
+              placeholder="Choose or type a field"
+            />
+            <datalist id="domains">
+              {[
+                "Web development",
+                "Data science",
+                "MERN stack",
+                "Data analytics",
+                "Cybersecurity",
+                "UX design",
+                "Back-end development",
+              ].map((field) => (
+                <option key={field} value={field} />
+              ))}
+            </datalist>
+          </label>
+        </>
+      )}
+    </>
+  );
+}
+
+function readProfile(data: FormData, role: Profile["role"]): Profile {
+  const field = (key: string) => String(data.get(key) ?? "").trim();
+  const name = field("name");
+  if (role === "recruiter")
+    return { role, name, company: field("company"), companyType: field("companyType") };
+  const domain = field("domain");
+  return { role, name, company: "", stage: field("stage"), ...(domain ? { domain } : {}) };
+}
+
 function Login({ signup }: { signup: boolean }) {
   const [recover, setRecover] = useState(false);
+  const [role, setRole] = useState<Profile["role"]>();
   const [register, setRegister] = useState(signup),
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
@@ -131,44 +266,58 @@ function Login({ signup }: { signup: boolean }) {
     <Screen title={register ? "Create your account" : "Sign in"}>
       <p className="description">
         {register
-          ? "Verify your email, then set up your candidate or recruiter profile."
+          ? "Choose how you’ll use GetAWay. Your account type is permanent."
           : "Use your GetAWay email and password."}
       </p>
-      <form
-        className="space-y-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          setPending(true);
-          setError("");
-          try {
-            await (register ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(
-              accounts()!.auth,
-              String(data.get("email")).trim(),
-              String(data.get("password")),
-            );
-          } catch {
-            setError(
-              register
-                ? "Could not create your account. Check your email and password or try signing in."
-                : "Sign-in failed. Check your email and password.",
-            );
-          } finally {
-            setPending(false);
-          }
-        }}
-      >
-        <label className="grid gap-2">
-          Email address
-          <Input name="email" type="email" autoComplete="email" required />
-        </label>
-        <PasswordField key={String(register)} register={register} />
-        {register && <p className="description">Use at least 8 characters.</p>}
-        {error && <p role="alert">{error}</p>}
-        <Button className="w-full" disabled={pending} type="submit">
-          {pending ? "Please wait…" : register ? "Create account" : "Sign in"}
-        </Button>
-      </form>
+      {register && <RolePicker role={role} choose={setRole} />}
+      {(!register || role) && (
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const data = new FormData(e.currentTarget);
+            setPending(true);
+            setError("");
+            try {
+              const email = String(data.get("email")).trim();
+              const password = String(data.get("password"));
+              const { auth } = accounts()!;
+              if (register && role) {
+                const draft = readProfile(data, role);
+                const { user } = await createUserWithEmailAndPassword(auth, email, password);
+                // Keep only profile fields across verification reloads. Storage may be disabled.
+                try {
+                  sessionStorage.setItem("signup:" + user.uid, JSON.stringify(draft));
+                } catch {
+                  // The verified account can finish setup manually.
+                }
+              } else if (!register) {
+                await signInWithEmailAndPassword(auth, email, password);
+              }
+            } catch {
+              setError(
+                register
+                  ? "Could not create your account. Check your email and password or try signing in."
+                  : "Sign-in failed. Check your email and password.",
+              );
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <label className="grid gap-2">
+            Email address
+            <Input name="email" type="email" autoComplete="email" required />
+          </label>
+          {register && role && <ProfileFields role={role} />}
+          <PasswordField key={String(register)} register={register} />
+          {register && <p className="description">Use at least 8 characters.</p>}
+          {error && <p role="alert">{error}</p>}
+          <Button className="w-full" disabled={pending} type="submit">
+            {pending ? "Please wait…" : register ? "Create account" : "Sign in"}
+          </Button>
+        </form>
+      )}
       {!register && (
         <button
           className="block text-sm text-primary"
@@ -186,6 +335,7 @@ function Login({ signup }: { signup: boolean }) {
         disabled={pending}
         onClick={() => {
           setRegister(!register);
+          setRole(undefined);
           setError("");
         }}
       >
@@ -305,7 +455,7 @@ function CodeVerification({ user }: { user: User }) {
 }
 
 export function ProfileForm({ profile, save }: Pick<Account, "save"> & { profile?: Profile }) {
-  const [role, setRole] = useState<Profile["role"]>(profile?.role ?? "candidate");
+  const [role, setRole] = useState(profile?.role);
   const [status, setStatus] = useState(""),
     [pending, setPending] = useState(false);
   return (
@@ -313,20 +463,10 @@ export function ProfileForm({ profile, save }: Pick<Account, "save"> & { profile
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        const name = String(data.get("name")).trim(),
-          company = role === "candidate" ? "" : String(data.get("company")).trim();
-        if (!name || (!company && role === "recruiter"))
-          return setStatus("Complete the required fields.");
+        if (!role) return;
         setPending(true);
         try {
-          const companyType = String(data.get("companyType") ?? "").trim();
-          await save({
-            role,
-            name,
-            company,
-            ...(companyType && role === "recruiter" ? { companyType } : {}),
-          });
+          await save(readProfile(new FormData(e.currentTarget), role));
           setStatus("Profile saved");
         } catch {
           setStatus("Could not save your profile. Check your connection and try again.");
@@ -335,55 +475,8 @@ export function ProfileForm({ profile, save }: Pick<Account, "save"> & { profile
         }
       }}
     >
-      {!profile && (
-        <fieldset>
-          <legend className="mb-2">Choose your permanent role</legend>
-          <div className="flex flex-wrap gap-4">
-            {(["candidate", "recruiter"] as const).map((option) => (
-              <label className="flex items-center gap-2 capitalize" key={option}>
-                <input
-                  type="radio"
-                  className="accent-primary"
-                  name="role"
-                  checked={role === option}
-                  onChange={() => setRole(option)}
-                />
-                {option}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      <label className="grid gap-2">
-        Full name
-        <Input
-          required
-          maxLength={100}
-          name="name"
-          key={profile?.name}
-          defaultValue={profile?.name}
-          autoComplete="name"
-        />
-      </label>
-      {role === "recruiter" && (
-        <label className="grid gap-2">
-          Company name
-          <Input
-            required
-            maxLength={100}
-            name="company"
-            key={profile?.company}
-            defaultValue={profile?.company}
-            autoComplete="organization"
-          />
-        </label>
-      )}
-      {role === "recruiter" && (
-        <label className="grid gap-2">
-          Company type (optional)
-          <Input name="companyType" maxLength={100} defaultValue={profile?.companyType} />
-        </label>
-      )}
+      {!profile && <RolePicker role={role} choose={setRole} />}
+      {role && <ProfileFields role={role} profile={profile} />}
       <Button disabled={pending} type="submit">
         {profile ? "Save profile" : "Finish setup"}
       </Button>
@@ -415,8 +508,25 @@ export function AccountGate({ children }: { children: ReactNode }) {
       }
       setSession("loading");
       try {
-        const profile = (await getDocFromServer(doc(db, "profiles", user.uid))).data() as
-          Profile | undefined;
+        const ref = doc(db, "profiles", user.uid);
+        const key = "signup:" + user.uid;
+        let draft: Profile | undefined;
+        try {
+          draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
+        } catch {
+          // Fall back to manual setup if no usable draft is available.
+        }
+        let profile = (await getDocFromServer(ref)).data() as Profile | undefined;
+        if (!profile && draft && current === version) {
+          const next = draft;
+          profile = await runTransaction(db, async (tx) => {
+            const existing = await tx.get(ref);
+            if (existing.exists()) return existing.data() as Profile;
+            tx.set(ref, next);
+            return next;
+          });
+        }
+        if (draft && profile) sessionStorage.removeItem(key);
         if (current !== version) return;
         setSession({ user, profile });
       } catch {
@@ -466,7 +576,12 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const candidate = profile.role === "candidate";
   const home = candidate ? "/candidate" : "/recruiter/overview";
   const candidatePage = path === "/candidate";
-  if (path !== "/login" && path !== "/signup" && !path.startsWith("/interview/") && candidate !== candidatePage)
+  if (
+    path !== "/login" &&
+    path !== "/signup" &&
+    !path.startsWith("/interview/") &&
+    candidate !== candidatePage
+  )
     return (
       <Screen title="Account access">
         <p className="description">This page is unavailable for your account role.</p>

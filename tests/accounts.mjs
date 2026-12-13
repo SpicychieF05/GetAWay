@@ -47,18 +47,24 @@ test("verified owners can manage only their own fixed-role profile", async (t) =
     unverified = await client(false),
     guest = await client(null);
   const profile = doc(owner.db, "profiles", owner.uid);
-  const recruiter = { role: "recruiter", name: "Alex", company: "Acme" };
-  const candidate = { role: "candidate", name: "Sam", company: "" };
+  const recruiter = { role: "recruiter", name: "Alex", company: "Acme", companyType: "Software" };
+  const candidate = { role: "candidate", name: "Sam", company: "", stage: "Student" };
   const denied = (promise) => assert.rejects(promise, { code: "permission-denied" });
   await denied(setDoc(doc(unverified.db, "profiles", unverified.uid), candidate));
   await denied(setDoc(profile, { ...recruiter, role: "admin" }));
   await denied(setDoc(profile, { ...recruiter, company: " " }));
   await denied(setDoc(profile, { ...recruiter, admin: true }));
   await denied(setDoc(profile, { ...candidate, company: "Acme" }));
+  await denied(setDoc(profile, { ...recruiter, companyType: "" }));
+  await denied(setDoc(profile, { ...recruiter, domain: "Web" }));
+  await denied(setDoc(profile, { ...candidate, stage: "invalid" }));
+  await denied(setDoc(profile, { ...candidate, companyType: "Software" }));
+  await denied(setDoc(profile, { ...candidate, domain: " " }));
   await setDoc(profile, recruiter);
   await updateDoc(profile, { company: "New name" });
   assert.equal((await getDoc(profile)).data().company, "New name");
   await setDoc(doc(other.db, "profiles", other.uid), candidate);
+  await updateDoc(doc(other.db, "profiles", other.uid), { domain: "MERN stack" });
   for (const { db } of [other, guest, unverified]) {
     const target = doc(db, "profiles", owner.uid);
     await denied(getDoc(target));

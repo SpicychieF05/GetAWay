@@ -88,20 +88,42 @@ export function NewRoom() {
         }}
       >
         <div className="space-y-5 p-6">
-          <svg aria-hidden="true" viewBox="0 0 320 110" className="mx-auto h-24 w-full" fill="none" stroke="#101917" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-            <ellipse cx="163" cy="65" rx="143" ry="25" stroke="#467b70" strokeDasharray="4 7" transform="rotate(-9 163 65)" />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 320 110"
+            className="mx-auto h-24 w-full"
+            fill="none"
+            stroke="#101917"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <ellipse
+              cx="163"
+              cy="65"
+              rx="143"
+              ry="25"
+              stroke="#467b70"
+              strokeDasharray="4 7"
+              transform="rotate(-9 163 65)"
+            />
             <g transform="rotate(-7 142 55)">
               <rect x="80" y="17" width="118" height="84" rx="11" fill="#56b89e" />
               <rect x="85" y="12" width="118" height="84" rx="11" fill="#d4f8ec" />
-              <path d="M85 38V23Q85 12 96 12H192Q203 12 203 23V38Z" fill="#61e2c0"/>
-              <path d="M110 6V22M177 6V22" strokeWidth="7"/>
-              <path d="M105 55h74M105 75h74" stroke="#528b7f" strokeDasharray="8 13" strokeWidth="7"/>
-              <path d="M141 71l6 6 12-14" stroke="#123f36" strokeWidth="5"/>
+              <path d="M85 38V23Q85 12 96 12H192Q203 12 203 23V38Z" fill="#61e2c0" />
+              <path d="M110 6V22M177 6V22" strokeWidth="7" />
+              <path
+                d="M105 55h74M105 75h74"
+                stroke="#528b7f"
+                strokeDasharray="8 13"
+                strokeWidth="7"
+              />
+              <path d="M141 71l6 6 12-14" stroke="#123f36" strokeWidth="5" />
             </g>
-            <circle cx="207" cy="68" r="35" fill="#b5a2ff"/>
-            <circle cx="207" cy="68" r="28" fill="#f1ecff"/>
-            <path d={later ? "M207 48V68L222 76" : "M207 48V68L193 61"} strokeWidth="4"/>
-            <path d="M255 10l4 13 13 4-13 4-4 13-4-13-13-4 13-4Z" fill="#ffcf87"/>
+            <circle cx="207" cy="68" r="35" fill="#b5a2ff" />
+            <circle cx="207" cy="68" r="28" fill="#f1ecff" />
+            <path d={later ? "M207 48V68L222 76" : "M207 48V68L193 61"} strokeWidth="4" />
+            <path d="M255 10l4 13 13 4-13 4-4 13-4-13-13-4 13-4Z" fill="#ffcf87" />
           </svg>
           <label className="grid gap-2">
             Interview title
@@ -170,6 +192,7 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
     };
   }, []);
   const candidate = mode === "candidate";
+  const [history, setHistory] = useState(false);
   const [now, setNow] = useState(0);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -180,10 +203,33 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
       clearTimeout(first);
     };
   }, []);
+  const visibleRooms = candidate
+    ? list
+        ?.filter((room) => {
+          const past =
+            ["finished", "removed", "ended"].includes(room.status) || deadline(room) <= now;
+          return past === history;
+        })
+        .sort((a, b) => (history ? b.scheduledAt - a.scheduledAt : a.scheduledAt - b.scheduledAt))
+    : list;
   return (
     <section className="space-y-6">
       {candidate ? (
-        <h2 className="section-title">Your interviews</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="section-title">Your interviews</h2>
+          <div className="flex rounded-full border p-1">
+            {[false, true].map((past) => (
+              <button
+                key={String(past)}
+                aria-pressed={history === past}
+                onClick={() => setHistory(past)}
+                className="rounded-full px-4 py-2 text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              >
+                {past ? "History" : "Upcoming"}
+              </button>
+            ))}
+          </div>
+        </div>
       ) : mode === "overview" ? (
         <RoomIntro>
           <PageHeader
@@ -196,7 +242,10 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
           </Link>
         </RoomIntro>
       ) : (
-        <PageHeader title={mode === "sessions" ? "Sessions" : "Analytics"} create={mode === "sessions"} />
+        <PageHeader
+          title={mode === "sessions" ? "Sessions" : "Analytics"}
+          create={mode === "sessions"}
+        />
       )}
       {error ? (
         <p role="alert">{error}</p>
@@ -229,15 +278,22 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
               ))}
             </dl>
           )}
-          {!list.length ? (
+          {history && (
+            <p className="description">
+              Interview records are available for 10 days after a session or room ends.
+            </p>
+          )}
+          {!visibleRooms?.length ? (
             <p className="panel p-6 text-muted-foreground">
               {candidate
-                ? "Open the invitation from your recruiter to join a room."
+                ? history
+                  ? "No recent interviews."
+                  : "Open the invitation from your recruiter to join a room."
                 : "No interviews yet. Create a room to invite your first candidate."}
             </p>
           ) : (
             <ul className="panel divide-y">
-              {list.slice(0, mode === "overview" ? 6 : undefined).map((r) => (
+              {visibleRooms.slice(0, mode === "overview" ? 6 : undefined).map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
                   <div className="min-w-0">
                     <h3 className="font-medium break-words">{r.title}</h3>
@@ -257,13 +313,15 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
                               ? "In progress"
                               : "Scheduled"}
                     </span>
-                    <Link
-                      href={"/interview/" + r.id}
-                      className={buttonVariants({ variant: "outline" })}
-                    >
-                      Open room
-                      <ArrowUpRight />
-                    </Link>
+                    {!history && (
+                      <Link
+                        href={"/interview/" + r.id}
+                        className={buttonVariants({ variant: "outline" })}
+                      >
+                        Open room
+                        <ArrowUpRight />
+                      </Link>
+                    )}
                   </div>
                 </li>
               ))}

@@ -7,6 +7,8 @@ export type Profile = {
   role: "candidate" | "recruiter";
   company: string;
   companyType?: string;
+  stage?: string;
+  domain?: string;
 };
 const local =
   process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ACCOUNT_EMULATORS === "true";
