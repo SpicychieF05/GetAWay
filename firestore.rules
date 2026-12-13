@@ -13,7 +13,8 @@ service cloud.firestore {
     // name and company are trimmed display strings, role is fixed at signup.
     function validProfile(data) {
       return data.keys().hasAll(['name', 'role', 'company'])
-        && data.keys().hasOnly(['name', 'role', 'company'])
+        && data.keys().hasOnly(['name', 'role', 'company', 'companyType'])
+        && (!('companyType' in data) || (data.role == 'recruiter' && validName(data.companyType)))
         && validName(data.name)
         && ((data.role == 'recruiter' && validName(data.company))
           || (data.role == 'candidate' && data.company == ''));

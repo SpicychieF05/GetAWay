@@ -65,12 +65,15 @@ test("authenticated scheduling, private lobby, concurrent admission and expiring
   id = (await ok(host, "create", setup)).id;
   const invite = async (seat = "candidate") => (await ok(host, "invite", { seat })).token;
   const view = async (user) => (await ok(user, "list")).rooms.find((r) => r.id === id);
+  assert.equal((await fetch(new URL("/admin", base))).status, 404);
   const first = await invite();
   assert.equal((await api(panel, "join", { token: first })).status, 403);
   await ok(host, "lock", { locked: true });
   assert.equal((await api(a, "join", { token: first })).status, 409);
   await ok(host, "lock", { locked: false });
-  await ok(a, "join", { token: first });
+  await ok(a, "join", { token: first, seat: "host" });
+  assert.equal((await view(a)).seat, "candidate");
+  assert.equal((await api(a, "settings", { permissions })).status, 403);
   assert.equal((await api(b, "join", { token: first })).status, 410);
   await ok(b, "join", { token: await invite() });
   await ok(panel, "join", { token: await invite("panel") });

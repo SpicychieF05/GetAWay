@@ -52,7 +52,7 @@ export default function RecruiterLayout({ children }: { children: React.ReactNod
   const rail = (
     <div className="flex h-full flex-col bg-[#101113]">
       <div className="flex h-16 shrink-0 items-center justify-between px-6">
-        <Link href="/recruiter/overview" onClick={() => menu.current?.close()}>
+        <Link href="/" onClick={() => menu.current?.close()}>
           <Brand />
         </Link>
         <button

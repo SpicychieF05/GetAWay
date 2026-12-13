@@ -56,7 +56,7 @@ const app = initializeApp({ projectId: "demo-getaway" }),
         name: role === "candidate" ? "Asha" : "Chris",
         company: role === "candidate" ? "" : "Acme",
       });
-      await p.goto(base);
+      await p.goto(new URL("/login", base).href);
       await p.getByLabel("Email address").fill(email);
       await p.getByLabel("Password").fill(password);
       await btn(p, "Sign in").click();
@@ -126,6 +126,13 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await btn(candidate, "Camera off").click();
     await btn(candidate, "Camera on").click();
     await btn(host, "Share screen").click();
+    await btn(host, "Request monitoring").click();
+    await btn(candidate, "Allow monitoring").click();
+    await host.getByText("Monitoring active", { exact: true }).waitFor();
+    await candidate.evaluate(() => document.dispatchEvent(new Event("paste")));
+    await host.getByRole("list", { name: "Recent browser events" }).getByText(/Paste/).waitFor();
+    await btn(host, "Pause monitoring").click();
+    await candidate.getByText("Monitoring off", { exact: true }).waitFor();
     await btn(host, "Stop sharing").waitFor();
     await candidate.waitForFunction(
       () =>
@@ -143,9 +150,10 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await btn(candidate, "Check devices").waitFor();
     await host.getByLabel("Screen sharing").check();
     await btn(host, "Save requirements").click();
-    await btn(candidate, "Share screen and join").waitFor();
+    await btn(candidate, "Enter fullscreen to continue").waitFor();
     await join(host);
     await btn(candidate, "Check devices").click();
+    await btn(candidate, "Enter fullscreen to continue").click();
     await btn(candidate, "Share screen and join").click();
     await media(candidate, 2);
     await host.waitForFunction(

@@ -2,9 +2,12 @@ import { initializeApp, getApps } from "firebase/app";
 import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 
-export type Profile = { name: string; role: "candidate" | "recruiter"; company: string };
-export const preview =
-  process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "true";
+export type Profile = {
+  name: string;
+  role: "candidate" | "recruiter";
+  company: string;
+  companyType?: string;
+};
 const local =
   process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ACCOUNT_EMULATORS === "true";
 

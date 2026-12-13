@@ -27,7 +27,7 @@ To test the room API, use the emulator settings above and run the app with `npm 
 
 The dashboard checks provide navigation. Firestore enforces verified owner access to profiles by UID. The emulator tests cover anonymous and unverified access, reading or replacing another profile, role escalation, invalid fields, listing, deletion and access to challenges, rooms and reports. Review the rules before deployment. Existing clients relying on public signaling or legacy APIs are incompatible.
 
-For a cloud environment remove all emulator and preview variables. Enable Firebase email/password authentication and create Firestore. Review and publish `firestore.rules` in the intended project before creating profiles. Configure the four public web values shown in .env.example and add the deployed host under Authentication > Settings > Authorized domains. Rebuild after changes. Firebase handles verification and password resets without SMTP, Analytics, Cloud Storage or Admin credentials.
+For a cloud environment remove all emulator variables. Enable Firebase email/password authentication and create Firestore. Review and publish `firestore.rules` in the intended project before creating profiles. Configure the four public web values shown in .env.example and add the deployed host under Authentication > Settings > Authorized domains. Rebuild after changes. Firebase handles verification and password resets without SMTP, Analytics, Cloud Storage or Admin credentials.
 
 The room API requires server credentials in addition to the public web configuration. Use Firebase Admin application default credentials or a private FIREBASE_SERVICE_ACCOUNT environment variable containing single-line JSON for the same project. Never expose it through a NEXT_PUBLIC_ variable. Publish the current rules including the private interview view before testing in the cloud. No Admin keys are needed for emulator tests.
 
@@ -43,6 +43,10 @@ After the host admits a candidate, the host, panel and candidate can preview the
 
 For local end-to-end testing, run Firebase emulators and a loopback-only LiveKit development server. Start Next.js on port 3232 with NEXT_PUBLIC_LIVEKIT_URL=ws://127.0.0.1:17880 and the local server's development credentials. Run `npm run test:video` with Chrome installed. This path uses synthetic camera, microphone and screen media. Account emulator mode rejects cloud LiveKit endpoints.
 
+Joining video requests fullscreen. When screen sharing is required, enter fullscreen first, then open the screen picker. Browsers control fullscreen availability and allow participants to exit. The in-call fullscreen button restores it.
+
+The host can request live browser monitoring. After the candidate accepts, the host sees focus, visibility, clipboard-action, context-menu and fullscreen events. The latest 100 observations stay in the host’s call view. Leaving the call clears them. Clipboard contents are never included.
+
 ## LiveKit connectivity test
 
 Install Chrome and Node.js 24. Add NEXT_PUBLIC_LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET to the ignored .env.local file. Keep both credentials server-side. Run `npm run test:livekit -- --cloud` only when you intend to use a small amount of your LiveKit Cloud allowance.
@@ -50,9 +54,3 @@ Install Chrome and Node.js 24. Add NEXT_PUBLIC_LIVEKIT_URL, LIVEKIT_API_KEY and 
 The test creates a random two-person room, signs short-lived room-specific tokens and opens two isolated Chrome contexts with synthetic cameras and microphones. It checks incoming video frames, audio samples and reliable messages on both sides, then deletes the temporary room. It does not use your physical devices or require any Firebase accounts. For a local development server set the URL to ws://127.0.0.1:7880 and use its development credentials with `npm run test:livekit`.
 
 This checks the media service independently of the interview UI. Before issuing any tokens from an application route, verify authenticated membership, admission, session scope and remaining capacity on the server.
-
-## Isolated legacy preview
-
-For UI testing only, use a separate development environment with NEXT_PUBLIC_LOCAL_PREVIEW=true and no account or cloud credentials. This mode stores unprotected sample rooms in browser storage. Use fake data. The original browser storage key remains available in preview mode. Create a room and open its candidate link in the same browser profile. Sessions can export JSON.
-
-The optional one-to-one WebRTC experiment uses NEXT_PUBLIC_USE_FIRESTORE_EMULATOR=true and `firebase emulators:start --only firestore --project demo-getaway --config firebase.preview.json` on port 8080. Stop account emulators first. Never deploy the permissive preview rules. Both preview flags are disabled in production builds.

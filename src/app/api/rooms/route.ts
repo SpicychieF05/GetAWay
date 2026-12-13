@@ -253,6 +253,7 @@ export async function POST(request: Request) {
             "You have already joined.",
             409,
           );
+          check(ticket.seat === "candidate" || ticket.seat === "panel", "Invalid invitation.", 403);
           const person = { uid, name: profile.name };
           if (ticket.seat === "panel") {
             check(

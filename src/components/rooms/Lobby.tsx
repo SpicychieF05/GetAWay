@@ -152,6 +152,19 @@ export function Lobby({ id }: { id: string }) {
       )}
       {invite ? (
         <section className="panel mx-auto max-w-lg space-y-5 p-7">
+          <svg aria-hidden="true" viewBox="0 0 260 135" className="mx-auto h-28 w-full" stroke="#121e1c" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" fill="none">
+            <path d="M8 91Q55 112 46 75T19 69Q15 93 72 65M190 86Q214 85 244 43" stroke="#83b8a9" strokeDasharray="4 6" />
+            <g transform="rotate(-6 130 68)">
+              <path d="M65 55L130 8 195 55V119H65Z" fill="#327864"/>
+              <rect x="79" y="23" width="102" height="82" rx="8" fill="#e0f8f0"/>
+              <path d="M100 42H159M100 55H140" stroke="#488679" strokeWidth="5"/>
+              <path d="M65 55L130 93 195 55V119H65Z" fill="#61e2c0"/>
+              <path d="M65 119L130 78 195 119Z" fill="#98f1d8"/>
+              <circle cx="130" cy="86" r="16" fill="#b5a2ff"/>
+              <path d="M123 86L128 91 138 80"/>
+            </g>
+            <path d="M218 8L222 22 236 26 222 30 218 44 214 30 200 26 214 22Z" fill="#ffcf87"/>
+          </svg>
           <h1 className="page-title">Interview invitation</h1>
           <p className="description break-words">
             Join as {profile.name} ({user.email}). This single-use invitation will be linked to this

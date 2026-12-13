@@ -37,6 +37,7 @@ export function liveKitServer() {
         canPublish: true,
         canSubscribe: true,
         canPublishData: true,
+        canUpdateOwnMetadata: false,
       });
       return token.toJwt();
     },

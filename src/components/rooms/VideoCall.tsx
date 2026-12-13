@@ -15,6 +15,7 @@ import {
 import { Mic, MicOff, Video, VideoOff, MonitorUp, PhoneOff, Signal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type RoomView, requirements } from "@/lib/rooms";
+import { BrowserMonitoring } from "./BrowserMonitoring";
 import { requestRoom } from "./Rooms";
 
 function Media({
@@ -159,7 +160,27 @@ export default function VideoCall({ view }: { view: RoomView }) {
     : [];
   const sharing = people.filter((p) => p.isScreenShareEnabled);
   const connected = room?.state === ConnectionState.Connected;
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenHint, setFullscreenHint] = useState("");
+  const ownsFullscreen = useRef(false);
+  async function enterFullscreen() {
+    if (document.fullscreenElement) return;
+    try {
+      await document.documentElement.requestFullscreen();
+      ownsFullscreen.current = true;
+      setFullscreenHint("");
+    } catch {
+      setFullscreenHint("This browser could not enter fullscreen. You can continue the call or use your browser's fullscreen control.");
+    }
+  }
+  useEffect(() => {
+    const changed = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
   function release() {
+    if (ownsFullscreen.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    ownsFullscreen.current = false;
     generation.current++;
     tracks.current.forEach((t) => t.stop());
     tracks.current = [];
@@ -216,6 +237,14 @@ export default function VideoCall({ view }: { view: RoomView }) {
     const next = new Room({ adaptiveStream: true, dynacast: true, videoCaptureDefaults: video });
     current.current = next;
     try {
+      // The screen picker and fullscreen each require their own user gesture.
+      if (!needed.includes("screen")) await enterFullscreen();
+      else if (!document.fullscreenElement && !fullscreenHint) {
+        await enterFullscreen();
+        current.current = null;
+        setBusy(false);
+        return;
+      }
       if (needed.includes("screen")) {
         const shared = await createLocalScreenTracks(screen);
         if (attempt !== generation.current) {
@@ -352,7 +381,7 @@ export default function VideoCall({ view }: { view: RoomView }) {
                 }
                 onClick={join}
               >
-                {needed.includes("screen") ? "Share screen and join" : "Join video"}
+                {needed.includes("screen") ? (!fullscreen && !fullscreenHint ? "Enter fullscreen to continue" : "Share screen and join") : "Join video"}
               </Button>
               {(preview.length > 0 || busy) && (
                 <Button variant="ghost" onClick={reset}>
@@ -373,6 +402,8 @@ export default function VideoCall({ view }: { view: RoomView }) {
                 : "Reconnecting…"}
             </span>
           </div>
+          {!fullscreen && <Button variant="outline" onClick={enterFullscreen}>Enter fullscreen</Button>}
+          {connected && <BrowserMonitoring room={room} seat={view.seat} />}
           {sharing.map((p) => (
             <Tile key={p.identity} person={p} share />
           ))}
@@ -450,6 +481,7 @@ export default function VideoCall({ view }: { view: RoomView }) {
           </div>
         </>
       )}
+      {fullscreenHint && <p role="status">{fullscreenHint}</p>}
       {error && (
         <p className="text-sm" role="alert">
           {error}

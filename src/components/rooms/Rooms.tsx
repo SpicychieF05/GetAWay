@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, CalendarDays, Clock3 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PageHeader, roomDate } from "@/components/recruiter/Workspace";
+import { PageHeader, RoomIntro, roomDate } from "@/components/recruiter/Workspace";
 import { accounts } from "@/lib/firebase/accounts";
 import { deadline, requirements, type Permissions, type RoomView } from "@/lib/rooms";
 import dynamic from "next/dynamic";
@@ -88,6 +88,21 @@ export function NewRoom() {
         }}
       >
         <div className="space-y-5 p-6">
+          <svg aria-hidden="true" viewBox="0 0 320 110" className="mx-auto h-24 w-full" fill="none" stroke="#101917" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+            <ellipse cx="163" cy="65" rx="143" ry="25" stroke="#467b70" strokeDasharray="4 7" transform="rotate(-9 163 65)" />
+            <g transform="rotate(-7 142 55)">
+              <rect x="80" y="17" width="118" height="84" rx="11" fill="#56b89e" />
+              <rect x="85" y="12" width="118" height="84" rx="11" fill="#d4f8ec" />
+              <path d="M85 38V23Q85 12 96 12H192Q203 12 203 23V38Z" fill="#61e2c0"/>
+              <path d="M110 6V22M177 6V22" strokeWidth="7"/>
+              <path d="M105 55h74M105 75h74" stroke="#528b7f" strokeDasharray="8 13" strokeWidth="7"/>
+              <path d="M141 71l6 6 12-14" stroke="#123f36" strokeWidth="5"/>
+            </g>
+            <circle cx="207" cy="68" r="35" fill="#b5a2ff"/>
+            <circle cx="207" cy="68" r="28" fill="#f1ecff"/>
+            <path d={later ? "M207 48V68L222 76" : "M207 48V68L193 61"} strokeWidth="4"/>
+            <path d="M255 10l4 13 13 4-13 4-4 13-4-13-13-4 13-4Z" fill="#ffcf87"/>
+          </svg>
           <label className="grid gap-2">
             Interview title
             <Input
@@ -169,17 +184,19 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
     <section className="space-y-6">
       {candidate ? (
         <h2 className="section-title">Your interviews</h2>
+      ) : mode === "overview" ? (
+        <RoomIntro>
+          <PageHeader
+            title="Interview overview"
+            description="Start a room now or schedule an interview for later."
+          />
+          <Link className={buttonVariants()} href="/recruiter/initialize">
+            <CalendarDays />
+            New interview
+          </Link>
+        </RoomIntro>
       ) : (
-        <PageHeader
-          title={
-            mode === "overview"
-              ? "Interview overview"
-              : mode === "sessions"
-                ? "Sessions"
-                : "Analytics"
-          }
-          create={mode !== "analytics"}
-        />
+        <PageHeader title={mode === "sessions" ? "Sessions" : "Analytics"} create={mode === "sessions"} />
       )}
       {error ? (
         <p role="alert">{error}</p>

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import {
   createUserWithEmailAndPassword,
@@ -13,11 +14,10 @@ import {
   type User,
 } from "firebase/auth";
 import { doc, getDocFromServer, setDoc } from "firebase/firestore";
-import { accounts, preview, type Profile } from "@/lib/firebase/accounts";
+import { accounts, type Profile } from "@/lib/firebase/accounts";
 import { Brand } from "@/components/Brand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useLocalWorkspace } from "@/store/localWorkspace";
 
 type Account = { user: User; profile: Profile; save: (profile: Profile) => Promise<void> };
 export const useAccount = () => useContext(Context);
@@ -26,7 +26,9 @@ const Context = createContext<Account | null>(null);
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-7 px-5 py-10">
-      <Brand />
+      <Link href="/">
+        <Brand />
+      </Link>
       <section className="panel space-y-5 p-6 sm:p-8">
         <h1 className="page-title">{title}</h1>
         {children}
@@ -79,9 +81,49 @@ function Recovery({ back }: { back: () => void }) {
   );
 }
 
-function Login() {
+function PasswordField({ register }: { register: boolean }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="grid gap-2">
+      <label htmlFor="password">Password</label>
+      <div className="relative">
+        <Input
+          id="password"
+          name="password"
+          className="pr-12"
+          type={visible ? "text" : "password"}
+          minLength={register ? 8 : undefined}
+          autoComplete={register ? "new-password" : "current-password"}
+          required
+        />
+        <button
+          type="button"
+          aria-label="Reveal while held"
+          title="Hover or hold to show password"
+          className="absolute inset-y-0 right-0 grid w-11 touch-none place-items-center text-muted-foreground hover:text-primary"
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") setVisible(true);
+          }}
+          onPointerDown={() => setVisible(true)}
+          onPointerUp={() => setVisible(false)}
+          onPointerLeave={() => setVisible(false)}
+          onPointerCancel={() => setVisible(false)}
+          onBlur={() => setVisible(false)}
+          onKeyDown={(e) => {
+            if (e.key === " " || e.key === "Enter") setVisible(true);
+          }}
+          onKeyUp={() => setVisible(false)}
+        >
+          {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Login({ signup }: { signup: boolean }) {
   const [recover, setRecover] = useState(false);
-  const [register, setRegister] = useState(false),
+  const [register, setRegister] = useState(signup),
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
   if (recover) return <Recovery back={() => setRecover(false)} />;
@@ -120,16 +162,7 @@ function Login() {
           Email address
           <Input name="email" type="email" autoComplete="email" required />
         </label>
-        <label className="grid gap-2">
-          Password
-          <Input
-            name="password"
-            type="password"
-            minLength={register ? 8 : undefined}
-            autoComplete={register ? "new-password" : "current-password"}
-            required
-          />
-        </label>
+        <PasswordField key={String(register)} register={register} />
         {register && <p className="description">Use at least 8 characters.</p>}
         {error && <p role="alert">{error}</p>}
         <Button className="w-full" disabled={pending} type="submit">
@@ -287,7 +320,13 @@ export function ProfileForm({ profile, save }: Pick<Account, "save"> & { profile
           return setStatus("Complete the required fields.");
         setPending(true);
         try {
-          await save({ role, name, company });
+          const companyType = String(data.get("companyType") ?? "").trim();
+          await save({
+            role,
+            name,
+            company,
+            ...(companyType && role === "recruiter" ? { companyType } : {}),
+          });
           setStatus("Profile saved");
         } catch {
           setStatus("Could not save your profile. Check your connection and try again.");
@@ -339,6 +378,12 @@ export function ProfileForm({ profile, save }: Pick<Account, "save"> & { profile
           />
         </label>
       )}
+      {role === "recruiter" && (
+        <label className="grid gap-2">
+          Company type (optional)
+          <Input name="companyType" maxLength={100} defaultValue={profile?.companyType} />
+        </label>
+      )}
       <Button disabled={pending} type="submit">
         {profile ? "Save profile" : "Finish setup"}
       </Button>
@@ -352,7 +397,6 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session>("loading");
   const path = usePathname();
   useEffect(() => {
-    if (preview) return;
     const services = accounts();
     if (!services) {
       return queueMicrotask(() => setSession("missing"));
@@ -374,10 +418,6 @@ export function AccountGate({ children }: { children: ReactNode }) {
         const profile = (await getDocFromServer(doc(db, "profiles", user.uid))).data() as
           Profile | undefined;
         if (current !== version) return;
-        const store = useLocalWorkspace;
-        store.persist.setOptions({ name: "getaway-preview-" + user.uid });
-        await store.persist.rehydrate();
-        if (current !== version) return;
         setSession({ user, profile });
       } catch {
         if (current === version) setSession("error");
@@ -388,7 +428,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
       unsubscribe();
     };
   }, []);
-  if (preview) return children;
+  if (path === "/") return children;
   if (session === "loading")
     return (
       <Screen title="GetAWay">
@@ -408,7 +448,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
         <Button onClick={() => location.reload()}>Retry</Button> <Logout />
       </Screen>
     );
-  if (!session) return <Login />;
+  if (!session) return <Login key={path} signup={path === "/signup"} />;
   const { user, profile } = session;
   if (!user.emailVerified) return <Verification user={user} />;
   async function save(next: Profile) {
@@ -426,7 +466,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const candidate = profile.role === "candidate";
   const home = candidate ? "/candidate" : "/recruiter/overview";
   const candidatePage = path === "/candidate";
-  if (path !== "/" && !path.startsWith("/interview/") && candidate !== candidatePage)
+  if (path !== "/login" && path !== "/signup" && !path.startsWith("/interview/") && candidate !== candidatePage)
     return (
       <Screen title="Account access">
         <p className="description">This page is unavailable for your account role.</p>
