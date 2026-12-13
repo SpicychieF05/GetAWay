@@ -54,3 +54,5 @@ Install Chrome and Node.js 24. Add NEXT_PUBLIC_LIVEKIT_URL, LIVEKIT_API_KEY and 
 The test creates a random two-person room, signs short-lived room-specific tokens and opens two isolated Chrome contexts with synthetic cameras and microphones. It checks incoming video frames, audio samples and reliable messages on both sides, then deletes the temporary room. It does not use your physical devices or require any Firebase accounts. For a local development server set the URL to ws://127.0.0.1:7880 and use its development credentials with `npm run test:livekit`.
 
 This checks the media service independently of the interview UI. Before issuing any tokens from an application route, verify authenticated membership, admission, session scope and remaining capacity on the server.
+
+"# getaway-og"
