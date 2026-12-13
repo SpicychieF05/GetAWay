@@ -213,3 +213,4 @@ Our roadmap expands GetAWay's AI capabilities to provide even deeper behavioral 
 ## Acknowledgements
 
 GetAWay is a BCA Final Year Project for the 2025-2026 academic session. We built this platform to demonstrate the practical application of modern web technologies, real-time communication, and edge AI in solving real-world hiring challenges.
+"# getaway-og" 
