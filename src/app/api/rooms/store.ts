@@ -5,8 +5,7 @@ import {
   connectAuthEmulator,
 } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator, type Firestore } from "firebase/firestore/lite";
-import { getAuth, type Auth } from "firebase-admin/auth";
-import { getApps, initializeApp } from "firebase-admin/app";
+
 import { randomUUID } from "node:crypto";
 
 const local =
@@ -14,7 +13,7 @@ const local =
 const projectId = local ? "demo-getaway" : process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
 const apiKey = local ? "demo-key" : process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
 
-async function openStore(admin: Auth) {
+async function openStore() {
   const app = clientApp({ projectId, apiKey }, "interviews");
   const auth = clientAuth(app);
   const db = getFirestore(app);
@@ -23,6 +22,11 @@ async function openStore(admin: Auth) {
     connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
     connectFirestoreEmulator(db, "127.0.0.1", 8181);
     login = { email: randomUUID() + "@example.test", password: randomUUID() };
+    const { getAuth } = await import("firebase-admin/auth");
+    const { getApps, initializeApp } = await import("firebase-admin/app");
+    const admin = getAuth(
+      getApps().find((a) => a.name === "rooms") ?? initializeApp({ projectId }, "rooms"),
+    );
     const { uid } = await admin.createUser(login);
     await admin.setCustomUserClaims(uid, { roomService: true });
   } else {
@@ -42,12 +46,8 @@ export async function caller(token: string) {
     !(local ? db === "127.0.0.1:8181" && auth === "127.0.0.1:9099" : !db && !auth)
   )
     throw new Error("Invalid Firebase configuration");
-  const admin = getAuth(
-    getApps().find((a) => a.name === "rooms") ?? initializeApp({ projectId }, "rooms"),
-  );
-  const user = await admin.verifyIdToken(token).catch(() => null);
-  if (!user?.email_verified || user.firebase.sign_in_provider !== "password") return null;
-  // Check revocation and deletion without granting the interview service access to Auth.
+  // Firebase validates the ID token against this project's API key. A second
+  // check in Firestore enforces the verified email and password provider.
   const origin = local
     ? "http://" + auth + "/identitytoolkit.googleapis.com"
     : "https://identitytoolkit.googleapis.com";
@@ -60,11 +60,20 @@ export async function caller(token: string) {
   if (result.status === 400) return null;
   if (!result.ok) throw new Error("Account lookup failed");
   const account = (await result.json()).users?.[0];
+  if (!account?.localId) return null;
+  // Only use claims after accounts:lookup has authenticated this exact token.
+  const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+  const uid = account.localId as string;
   if (
-    account?.localId !== user.uid ||
+    claims.sub !== uid ||
+    claims.aud !== projectId ||
+    claims.iss !== "https://securetoken.google.com/" + projectId ||
+    claims.firebase?.sign_in_provider !== "password" ||
+    claims.email_verified !== true ||
+    !Number.isFinite(claims.auth_time) ||
     account.disabled ||
     !account.emailVerified ||
-    Number(account.validSince) > user.auth_time
+    Number(account.validSince) > claims.auth_time
   )
     return null;
   // Read with the caller's own token. The room service cannot read profiles.
@@ -74,7 +83,7 @@ export async function caller(token: string) {
       "/v1/projects/" +
       projectId +
       "/databases/(default)/documents/profiles/" +
-      encodeURIComponent(user.uid),
+      encodeURIComponent(uid),
     { headers: { Authorization: "Bearer " + token }, cache: "no-store" },
   );
   if (res.status === 404) return null;
@@ -85,9 +94,9 @@ export async function caller(token: string) {
     name: fields.name.stringValue as string,
     company: fields.company.stringValue as string,
   };
-  store ??= openStore(admin).catch((error) => {
+  store ??= openStore().catch((error) => {
     store = undefined;
     throw error;
   });
-  return { uid: user.uid, profile, db: await store };
+  return { uid, profile, db: await store };
 }

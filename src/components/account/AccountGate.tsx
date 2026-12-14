@@ -544,7 +544,8 @@ function Verification({ user }: { user: User }) {
   return (
     <Screen title="Verify your email">
       <p className="description break-words">
-        Send a verification link to {user.email}. Open it, then return here to continue.
+        Send a verification link to {user.email}. Open it, select Complete verification if prompted,
+        then return here.
       </p>
       <Button className="w-full" disabled={busy} onClick={() => verify(true)}>
         Send verification link
