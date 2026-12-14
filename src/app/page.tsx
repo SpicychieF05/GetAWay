@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Developers from "@/components/Developers";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -122,7 +122,7 @@ export default function Home() {
           <nav className="hidden gap-7 text-base text-white/75 md:flex">
             <a href="#idea">The idea</a>
             <a href="#steps">How it works</a>
-            <a href="#developer">Developer</a>
+            <a href="#developer">Developers</a>
             <a href="#source">Open source</a>
           </nav>
           <Link
@@ -197,122 +197,7 @@ export default function Home() {
           <Policies />
         </div>
       </section>
-      <section
-        id="developer"
-        aria-labelledby="developer-name"
-        className="bg-[#cbbfff] text-[#171527]"
-      >
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-16 sm:px-10 md:grid-cols-[2fr_3fr] lg:gap-20 lg:px-16 lg:py-24">
-          <div className="relative mx-auto aspect-[4/5] w-full max-w-sm overflow-hidden rounded-[2rem] bg-[#172724]">
-            <svg aria-hidden="true" viewBox="0 0 400 500" className="absolute inset-0 w-full">
-              <circle cx="202" cy="256" r="172" fill="#61e2c0" />
-              <g fill="none" stroke="#101413" strokeWidth="3">
-                <path d="M56 291l66-78 62 31 91-97 74 50" strokeDasharray="7 6" />
-                <circle cx="122" cy="213" r="8" fill="#ffcf87" />
-                <circle cx="275" cy="147" r="8" fill="#ffcf87" />
-              </g>
-              <path d="M321 37l7 25 25 7-25 7-7 25-7-25-25-7 25-7Z" fill="#ffcf87" />
-              <path d="M31 68V32h36M369 432v36h-36" stroke="#cbbfff" fill="none" strokeWidth="5" />
-            </svg>
-            <Image
-              src="/chirantan.webp"
-              width={432}
-              height={577}
-              alt="Chirantan Mallick"
-              className="absolute inset-x-0 bottom-0 w-full"
-              unoptimized
-            />
-            <span
-              aria-hidden="true"
-              className="absolute bottom-6 left-6 -rotate-6 rounded-xl border-2 border-black bg-[#ffcf87] px-4 py-2 font-mono text-2xl font-bold"
-            >
-              cM
-            </span>
-          </div>
-          <div>
-            <p className="font-mono text-sm uppercase tracking-widest">Behind GetAWay</p>
-            <h2
-              id="developer-name"
-              className="mt-4 text-5xl font-semibold tracking-[-.055em] lg:text-7xl"
-            >
-              Chirantan Mallick
-            </h2>
-            <p className="mt-4 text-lg font-medium">Data analyst · Full-stack lead on GetAWay</p>
-            <div className="mt-7 space-y-4 text-lg leading-relaxed">
-              <p>
-                I’m from Bolpur–Santiniketan, India. I work with data, and I love designing the
-                screens people use to make sense of it.
-              </p>
-              <p>
-                During an AI internship, I worked on ranking candidates. GetAWay gave me a chance to
-                think about what happens next. Once you’re in the interview, how do you show someone
-                the thinking behind your answer?
-              </p>
-              <p>
-                That’s the part I designed this room around. The panel can stay put, the next
-                candidate can wait privately, and when it’s your turn, you can share your screen and
-                walk everyone through the decisions you made.
-              </p>
-            </div>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <a
-                href="https://github.com/SpicychieF05/GetAWay"
-                className="inline-flex items-center gap-2 rounded-full bg-[#171527] px-5 py-3 font-medium text-white hover:bg-[#32403c]"
-              >
-                Explore the code <GitFork size={17} />
-              </a>
-              <a
-                href="https://cal.com/c-mallick/say-hello"
-                className="inline-flex items-center gap-2 rounded-full border border-current px-5 py-3 font-medium hover:bg-white/40"
-              >
-                Let’s talk <ArrowUpRight size={17} />
-              </a>
-            </div>
-            <details className="mt-8 border-t border-black/25 pt-5">
-              <summary className="cursor-pointer text-base font-semibold">
-                My background, tools and contact details
-              </summary>
-              <div className="mt-5 space-y-4 text-base leading-relaxed">
-                <p>
-                  I earned my BCA at Seacom Skills University in 2026 with a 7.99 CGPA. I’m training
-                  as an analyst at QSpiders Kolkata and looking for junior analyst or associate
-                  roles in Kolkata, Bengaluru or elsewhere in India.
-                </p>
-                <p>
-                  I led three teams at Smart India Hackathon 2025 and earned 16 verified
-                  credentials. My three internships covered big data and business intelligence with
-                  IBM and CSRBOX, analytics with IBM and Edunet, and AI through Microsoft and SAP’s
-                  TechSaksham program.
-                </p>
-                <p>
-                  I use SQL, MySQL, Python, Pandas, NumPy and advanced Excel for analysis, then
-                  Tableau or Power BI to show the results. For GetAWay, I work with Next.js, React,
-                  TypeScript, WebRTC and Git.
-                </p>
-                <p>I speak Bengali, Hindi and English. My time zone is India Standard Time.</p>
-                <div className="flex flex-wrap gap-x-5 gap-y-2 font-medium underline underline-offset-4">
-                  {[
-                    ["Portfolio", "https://heychirantan.dpdns.org/"],
-                    ["Résumé", "https://bit.ly/CM_Data_Analyst_Resume_v3"],
-                    ["LinkedIn", "https://www.linkedin.com/in/c-mallick/"],
-                    ["GitHub", "https://github.com/SpicychieF05"],
-                    ["Kaggle", "https://www.kaggle.com/chirantanmallick"],
-                    ["X", "https://x.com/chirantan2965"],
-                    ["Email", "mailto:mallickchirantan@gmail.com"],
-                    ["Alternate email", "mailto:chirantan@heychirantan.dpdns.org"],
-                    ["WhatsApp", "https://wa.me/918327438929"],
-                    ["Call within India", "tel:+918327438929"],
-                  ].map(([label, href]) => (
-                    <a key={href} href={href}>
-                      {label}
-                    </a>
-                  ))}
-                </div>
-              </div>
-            </details>
-          </div>
-        </div>
-      </section>
+      <Developers />
       <section
         id="source"
         className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-8 px-5 py-20 sm:px-10 lg:px-16"

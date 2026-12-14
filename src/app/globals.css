@@ -125,3 +125,8 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+@keyframes developer-in {
+  from { opacity: 0; transform: translateX(1.5rem); }
+  to { opacity: 1; transform: translateX(0); }
+}
