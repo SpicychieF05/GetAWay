@@ -134,8 +134,9 @@ export function Lobby({ id }: { id: string }) {
   const controls = !!host && !ended;
   const home = profile.role === "candidate" ? "/candidate" : "/recruiter/overview";
   function endSession() {
-    if (room?.sessionId && confirm("End this session and close the room for everyone?"))
-      void run("finish", { sessionId: room.sessionId });
+    if (!room || !confirm("End this session and close the room for everyone?")) return;
+    if (room.sessionId) void run("finish", { sessionId: room.sessionId });
+    else void run("end");
   }
   const options =
     room && !terminal && !ended ? (
@@ -198,7 +199,7 @@ export function Lobby({ id }: { id: string }) {
                     {room.locked ? "New joins blocked" : "Open to invitees"}
                   </p>
                 </section>
-                <section className="panel divide-y px-5">
+                <section id="room-people" className="panel scroll-mt-20 divide-y px-5">
                   <div className="py-5">
                     <h2 className="section-title">Active candidate</h2>
                     {host.active ? (
@@ -211,7 +212,7 @@ export function Lobby({ id }: { id: string }) {
                     ) : (
                       <p className="description">
                         {room.startedAt
-                          ? "Select a waiting candidate to admit."
+                          ? "Join video now or admit a waiting candidate. During a call, use People to invite and admit candidates."
                           : "Start the room and admit one candidate at a time."}
                       </p>
                     )}
@@ -269,9 +270,9 @@ export function Lobby({ id }: { id: string }) {
                 <p className="description">
                   {room.status === "waiting"
                     ? "Your status will update here when the host admits you."
-                    : room.sessionId
+                    : room.mediaId
                       ? "Use the video controls above to connect."
-                      : "Video opens when the host admits a candidate."}
+                      : "Video opens when the host starts the interview."}
                 </p>
                 <Button
                   variant="outline"
@@ -288,7 +289,7 @@ export function Lobby({ id }: { id: string }) {
           </div>
           <aside className="space-y-5">
             {controls && !room.locked && (
-              <section className="panel space-y-4 p-5">
+              <section id="room-invites" className="panel scroll-mt-20 space-y-4 p-5">
                 <h2 className="section-title">Invite someone</h2>
                 <p className="description">
                   Create a separate link for each person. Copy it before leaving this page.
@@ -482,7 +483,7 @@ export function Lobby({ id }: { id: string }) {
             </p>
           ) : (
             <>
-              {room.sessionId && room.mediaId ? (
+              {room.mediaId ? (
                 <VideoCall
                   key={room.mediaId}
                   view={room}

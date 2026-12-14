@@ -93,18 +93,14 @@ export async function POST(request: Request) {
       const authorize = async () => {
         const room = (await getDoc(ref)).data() as Room | undefined;
         check(
-          room?.active &&
-            room.startedAt &&
-            deadline(room) > Date.now() + 1000 &&
-            room.sessionId &&
-            room.sessionId === body.sessionId,
+          room?.startedAt && deadline(room) > Date.now() + 1000,
           "This session is no longer active.",
           409,
         );
         const seat =
           room.owner === uid
             ? "host"
-            : room.active.uid === uid
+            : room.active?.uid === uid && room.sessionId && room.sessionId === body.sessionId
               ? "candidate"
               : room.panel.some((p) => p.uid === uid)
                 ? "panel"
@@ -259,6 +255,8 @@ export async function POST(request: Request) {
             check(room.earlyNote || body.skip === true, "Enter a reason or skip the note.");
           }
           room.startedAt = now;
+          // Keep the host connected when the first candidate is admitted.
+          room.mediaId = randomUUID();
         } else if (action === "settings") {
           room.permissions = permissions(body.permissions);
         } else if (action === "lock") {
@@ -275,7 +273,7 @@ export async function POST(request: Request) {
           room.waiting = room.waiting.filter((p) => p.uid !== next.uid);
           room.active = next;
           room.sessionId = randomUUID();
-          room.mediaId = randomUUID();
+          room.mediaId ??= randomUUID();
           tx.set(doc(ref, "sessions", room.sessionId), {
             candidate: next.uid,
             startedAt: now,
@@ -304,7 +302,7 @@ export async function POST(request: Request) {
             });
             room.active = null;
             room.sessionId = null;
-            room.mediaId = null;
+            room.mediaId = end ? null : randomUUID();
             room.completed++;
           } else if (!end) {
             const person = [...room.waiting, ...room.panel].find((p) => p.uid === target);
@@ -321,7 +319,10 @@ export async function POST(request: Request) {
               room.mediaId = randomUUID();
             room.panel = room.panel.filter((p) => p.uid !== target);
           }
-          if (end) room.endedAt = now;
+          if (end) {
+            room.endedAt = now;
+            room.mediaId = null;
+          }
         } else throw new Problem("Unknown room action.");
       }
       // Only server-side state contains the roster. Each member listens to their own projection.
@@ -361,7 +362,7 @@ export async function POST(request: Request) {
       tx.set(ref, room);
       publish(owner, "host", "joined");
       // Joining and leaving must not trigger a write to every waiting account.
-      const broadcast = ["start", "end", "finish", "settings", "lock"].includes(action);
+      const broadcast = ["start", "admit", "end", "finish", "settings", "lock"].includes(action);
       for (const p of panel)
         if (broadcast || priorMedia !== room.mediaId || p.uid === uid)
           publish(p.uid, "panel", "joined");

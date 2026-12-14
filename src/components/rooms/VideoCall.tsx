@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type RoomView, requirements } from "@/lib/rooms";
+import { Speaker } from "./Speaker";
 import { BrowserMonitoring } from "./BrowserMonitoring";
 import { requestRoom } from "./Rooms";
 
@@ -229,6 +230,16 @@ export default function VideoCall({
     setError("");
   }
   const settings = useRef<HTMLDialogElement>(null);
+  function showSettings(people = false) {
+    const dialog = settings.current;
+    if (!dialog) return;
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    if (people) {
+      const section = view.host?.waiting.length || view.locked ? "#room-people" : "#room-invites";
+      dialog.querySelector(section)?.scrollIntoView({ block: "start" });
+    }
+  }
   const [available, setAvailable] = useState<MediaDeviceInfo[]>([]);
   const [selected, setSelected] = useState({ camera: "", microphone: "" });
   useEffect(() => {
@@ -558,7 +569,7 @@ export default function VideoCall({
           </div>
         ) : (
           <>
-            <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3 sm:px-6">
+            <header className="flex flex-wrap items-center gap-2 border-b border-white/10 px-3 py-3 sm:px-6">
               <Signal size={18} className="text-primary" />
               <div className="min-w-0 flex-1">
                 <h2 className="truncate font-semibold">{view.title}</h2>
@@ -571,13 +582,33 @@ export default function VideoCall({
               <span title="Time remaining" className="text-xs tabular-nums text-primary sm:text-sm">
                 {remaining}
               </span>
-              <span className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-xs">
-                <Users size={16} />
-                <span>
-                  <span className="sr-only">Video interview · </span>
-                  {people.length}/6
+              {view.host ? (
+                <button
+                  aria-label="People"
+                  title="Invite and admit candidates"
+                  className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-xs hover:bg-white/20"
+                  onClick={() => showSettings(true)}
+                >
+                  <Users size={16} />
+                  People <span>{people.length}/6</span>
+                  {!!view.host.waiting.length && (
+                    <span
+                      className="rounded-full bg-primary px-2 py-1 text-primary-foreground"
+                      role="status"
+                    >
+                      {view.host.waiting.length} waiting
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <span className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-xs">
+                  <Users size={16} />
+                  <span>
+                    <span className="sr-only">Video interview · </span>
+                    {people.length}/6
+                  </span>
                 </span>
-              </span>
+              )}
               <button
                 className="rounded-full p-2 hover:bg-white/10"
                 aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
@@ -642,6 +673,7 @@ export default function VideoCall({
               </div>
               <div className="space-y-4 p-4 sm:p-6">
                 {inputs}
+                {!candidate && <Speaker room={room} devices={available} />}
                 {(error || message) && (
                   <p role="alert" className="text-orange-200">
                     {error || message}
@@ -717,7 +749,7 @@ export default function VideoCall({
               ))}
               <button
                 className="flex min-h-14 min-w-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] hover:bg-white/10 sm:min-w-24 sm:text-xs"
-                onClick={() => settings.current?.showModal()}
+                onClick={() => showSettings()}
               >
                 <Settings />
                 Settings

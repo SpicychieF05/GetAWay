@@ -27,7 +27,7 @@ const app = initializeApp({ projectId: "demo-getaway" }),
         viewport: { width: role === "candidate" ? 390 : 1360, height: 1300 },
       });
       pages.push(p);
-      p.setDefaultTimeout(75000);
+      p.setDefaultTimeout(30000);
       await p.addInitScript(() => {
         // Never capture a real desktop in automated checks.
         Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
@@ -74,26 +74,6 @@ const app = initializeApp({ projectId: "demo-getaway" }),
       .fill(new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
     await host.getByLabel(/Allow up to/).check();
     await btn(host, "Schedule interview").click();
-    await btn(host, "Invite candidate").click();
-    const invite = await host.getByLabel("Single-use link").inputValue();
-    assert(invite.includes("#"));
-    await candidate.goto(invite);
-    await btn(candidate, "Accept invitation").click();
-    await see(candidate, "You’re in the waiting room");
-    await see(host, "Asha");
-    assert(await btn(host, "Admit").isDisabled());
-    assert.equal(await btn(candidate, "Join video").count(), 0);
-    const panel = await login("recruiter");
-    await btn(host, "Invite interviewer").click();
-    await see(host, "Interviewer invitation · Single use");
-    await panel.goto(await host.getByLabel("Single-use link").inputValue());
-    await btn(panel, "Accept invitation").click();
-    await see(panel, "You’ve joined the panel");
-    await btn(host, "Skip note and start early").click();
-    await btn(host, "Admit").click();
-    await see(candidate, "You’ve been admitted");
-    assert(!candidate.url().includes("#"));
-
     const join = async (p) => {
       await btn(p, "Check devices").click();
       await btn(p, "Join video").waitFor();
@@ -108,10 +88,47 @@ const app = initializeApp({ projectId: "demo-getaway" }),
         .first()
         .waitFor();
     };
+    // Load the full interview document before the call. Next dev compiles it
+    // separately from the client-side navigation on first access.
+    await btn(host, "Skip note and start early").waitFor();
+    await host.reload();
+    await btn(host, "Skip note and start early").click();
+    await join(host);
+    await btn(host, "People").click();
+    await btn(host, "Invite candidate").click();
+    const invite = await host.getByLabel("Single-use link").inputValue();
+    assert(invite.includes("#"));
+    await candidate.goto(invite);
+    await btn(candidate, "Accept invitation").click();
+    await see(candidate, "You’re in the waiting room");
+    await see(host, "Asha");
+    assert(await btn(host, "Admit").isEnabled());
+    assert.equal(await btn(candidate, "Join video").count(), 0);
+    const panel = await login("recruiter");
+    await btn(host, "Invite interviewer").click();
+    await see(host, "Interviewer invitation · Single use");
+    await panel.goto(await host.getByLabel("Single-use link").inputValue());
+    await btn(panel, "Accept invitation").click();
+    await see(panel, "You’ve joined the panel");
+
+    const roomRef = db.doc("rooms/" + host.url().split("/").pop());
+    const before = (await roomRef.get()).data();
+    await btn(host, "Admit").click();
+    await see(candidate, "You’ve been admitted");
+    const after = (await roomRef.get()).data();
+    assert.equal(after.mediaId, before.mediaId, "Admission must preserve the host call");
+    console.log("Host video after admission", await host.locator(".live-gallery").count());
+
+    assert.equal(await host.locator(".live-gallery").count(), 1);
+    await btn(host, "Close settings").click();
+    await btn(host, "People").waitFor();
+
+    assert(!candidate.url().includes("#"));
+
     await candidate.getByLabel("Camera", { exact: true }).uncheck();
     assert(await btn(candidate, "Join video").isDisabled());
     await candidate.getByLabel("Camera", { exact: true }).check();
-    for (const page of pages) await join(page);
+    for (const page of [candidate, panel]) await join(page);
     const media = async (p, n) =>
       p.waitForFunction(
         (n) =>
@@ -129,6 +146,21 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     console.log("Three participants received live audio and video");
     for (const p of [host, candidate]) {
       await btn(p, "Settings").click();
+      if (p === host) {
+        const output = p.getByRole("combobox", { name: "Speaker output" });
+        if ((await output.locator("option").count()) > 1) {
+          await output.selectOption({ index: 1 });
+          await p.waitForFunction(() =>
+            [...document.querySelectorAll("audio")].every((a) => a.sinkId),
+          );
+          await output.selectOption({ index: 0 });
+          await p.waitForFunction(() =>
+            [...document.querySelectorAll("audio")].every((a) => !a.sinkId),
+          );
+        }
+        await btn(host, "Test speaker").click();
+        await host.getByText(/If you didn/).waitFor();
+      }
       for (const label of ["Camera input", "Microphone input"]) {
         const input = p.getByRole("combobox", { name: label });
         const choices = await input.locator("option").allTextContents();
@@ -227,7 +259,7 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     assert.equal(await candidate.locator("video").count(), 0);
     console.log("PASS controls, screen sharing, rejoin, panel removal and session cleanup");
   } catch (e) {
-    console.error(e.name, e.message.split("\n")[0].slice(0, 100));
+    console.error(e.name, e.message.slice(0, 350), e.stack.split("\n").at(-1));
     for (const p of pages)
       console.log(
         (
@@ -235,7 +267,7 @@ const app = initializeApp({ projectId: "demo-getaway" }),
             .locator("body")
             .innerText({ timeout: 2000 })
             .catch(() => "")
-        ).slice(0, 300),
+        ).slice(0, 720),
       );
     process.exitCode = 1;
   } finally {
