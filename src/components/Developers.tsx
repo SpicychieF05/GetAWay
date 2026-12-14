@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, GitFork } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 
 const developers = [
   {
@@ -24,7 +24,7 @@ const developers = [
       "I speak Bengali, Hindi and English. My time zone is India Standard Time.",
     ],
     links: [
-      ["Portfolio", "https://heychirantan.dpdns.org/"],
+      ["Portfolio", "https://cm.runs-on.dev/"],
       ["Résumé", "https://bit.ly/CM_Data_Analyst_Resume_v3"],
       ["LinkedIn", "https://www.linkedin.com/in/c-mallick/"],
       ["GitHub", "https://github.com/SpicychieF05"],
@@ -35,7 +35,7 @@ const developers = [
       ["WhatsApp", "https://wa.me/918327438929"],
       ["Call within India", "tel:+918327438929"],
     ],
-    primary: ["Explore the code", "https://github.com/SpicychieF05/GetAWay"],
+    primary: ["View portfolio", "https://cm.runs-on.dev/"],
     contact: "https://cal.com/c-mallick/say-hello",
     colors: {
       paper: "#cbbfff",
@@ -89,7 +89,7 @@ function Portrait({ person }: { person: (typeof developers)[number] }) {
   return (
     <div
       style={{ background: colors.frame }}
-      className="relative mx-auto aspect-[4/5] w-full max-w-[17rem] overflow-hidden rounded-[2rem] md:max-w-sm"
+      className="dev-print relative mx-auto aspect-[4/5] w-full max-w-[17rem] overflow-hidden rounded-[2rem] md:max-w-sm"
     >
       <svg aria-hidden="true" viewBox="0 0 400 500" className="absolute inset-0 w-full">
         <circle cx="202" cy="256" r="172" fill={colors.circle} />
@@ -147,6 +147,7 @@ export default function Developers() {
   return (
     <section
       id="developer"
+      data-entrance
       aria-label="Behind GetAWay"
       aria-roledescription="carousel"
       style={{ backgroundColor: person.colors.paper, color: person.colors.ink }}
@@ -200,7 +201,7 @@ export default function Developers() {
         <div aria-live="polite" aria-atomic="true">
           <article
             key={person.name}
-            className="grid items-center gap-8 md:grid-cols-[2fr_3fr] lg:gap-20 motion-safe:animate-[developer-in_320ms_ease-out]"
+            className="grid items-center gap-8 md:grid-cols-[2fr_3fr] lg:gap-20"
           >
             <Portrait person={person} />
             <div className="min-w-0">
@@ -218,8 +219,7 @@ export default function Developers() {
                   href={person.primary[1]}
                   className="inline-flex items-center gap-2 rounded-full bg-[#171527] px-5 py-3 font-medium text-white hover:bg-[#32403c]"
                 >
-                  {person.primary[0]}{" "}
-                  {index === 0 ? <GitFork size={17} /> : <ArrowUpRight size={17} />}
+                  {person.primary[0]} <ArrowUpRight size={17} />
                 </a>
                 <a
                   href={person.contact}

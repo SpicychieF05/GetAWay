@@ -127,6 +127,219 @@
 }
 
 @keyframes developer-in {
-  from { opacity: 0; transform: translateX(1.5rem); }
-  to { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Run the hero on page load and the remaining illustrations on first view. */
+@media (prefers-reduced-motion: no-preference) {
+  .home-nav,
+  .hero-copy > :not(h1),
+  .hero-copy h1 span,
+  .homepage .arrived:not(.interview-art, .tribute-hand, #developer) {
+    animation: home-rise 600ms cubic-bezier(0.18, 0.8, 0.25, 1) backwards;
+  }
+  .hero-copy h1 span {
+    display: inline-block;
+    animation-delay: 70ms;
+  }
+  .hero-copy h1 span:nth-of-type(2) {
+    animation-delay: 150ms;
+  }
+  .hero-copy h1 span:last-child {
+    animation-delay: 230ms;
+  }
+  .hero-copy > p:last-of-type {
+    animation-delay: 310ms;
+  }
+  .hero-copy > div {
+    animation-delay: 390ms;
+  }
+  .homepage li:nth-child(2).arrived {
+    animation-delay: 90ms;
+  }
+  .homepage li:nth-child(3).arrived {
+    animation-delay: 180ms;
+  }
+  .homepage :is(.home-nav, .hero-copy, .arrived, dialog[open]) .lucide,
+  .home-nav img,
+  .interview-art.arrived > svg > circle,
+  .arrived .dev-print svg > circle {
+    animation: home-pop 550ms 150ms backwards;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .homepage :is(a, button) .lucide {
+    transition: translate 180ms;
+  }
+  .homepage :is(a, button):hover .lucide-arrow-up-right {
+    translate: 3px -3px;
+  }
+  .homepage a:hover .lucide-arrow-down {
+    translate: 0 4px;
+  }
+  .interview-art.arrived .call-card {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: call-enter 730ms 90ms cubic-bezier(0.2, 0.85, 0.3, 1.22) backwards;
+  }
+  .interview-art.arrived .call-card + .call-card {
+    --entry-x: 26px;
+    --entry-angle: 9deg;
+    animation-delay: 260ms;
+  }
+  .interview-art.arrived .wave path {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: voice 540ms 680ms ease-in-out 4;
+  }
+  .interview-art.arrived .wave path:nth-child(2) {
+    animation-delay: 820ms;
+  }
+  .interview-art.arrived .wave path:last-child {
+    animation-delay: 950ms;
+  }
+  .interview-art.arrived > div {
+    animation: home-rise 500ms 580ms backwards;
+  }
+  .interview-art.arrived .spark,
+  .arrived .dev-print svg > path:first-of-type {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: glint 750ms 540ms backwards;
+  }
+  .interview-art.arrived .spark:last-child {
+    animation-delay: 740ms;
+  }
+  #developer.arrived article {
+    animation: developer-in 360ms ease-out backwards;
+  }
+  .arrived .dev-print svg > g {
+    animation: home-rise 470ms 160ms backwards;
+  }
+  .arrived .dev-print img {
+    animation: home-rise 510ms 200ms backwards;
+  }
+  .arrived .dev-print span {
+    animation: home-pop 480ms 490ms backwards;
+  }
+
+  .tribute-hand.arrived circle {
+    transform-origin: center;
+    animation: home-pop 500ms both;
+  }
+  .tribute-hand.arrived .wrist {
+    transform-origin: 50% 92%;
+    animation: salute 1160ms 100ms both;
+  }
+  .tribute-hand.arrived .raised-finger {
+    transform-origin: 50% 41%;
+    animation: extend-finger 390ms 500ms both;
+  }
+  .tribute-hand.arrived .rays path {
+    stroke-dasharray: 32;
+    animation: burst 270ms 700ms both;
+  }
+  .tribute-hand.arrived .rays path:nth-child(2) {
+    animation-delay: 760ms;
+  }
+  .tribute-hand.arrived .rays path:last-child {
+    animation-delay: 820ms;
+  }
+  .tribute-hand {
+    transition: scale 200ms;
+  }
+  .tribute-hand:hover {
+    scale: 1.04;
+  }
+}
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(23px);
+  }
+}
+@keyframes home-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  70% {
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes call-enter {
+  from {
+    opacity: 0;
+    transform: translate(var(--entry-x, -26px), 30px) rotate(var(--entry-angle, -9deg)) scale(0.82);
+  }
+}
+@keyframes glint {
+  0% {
+    transform: rotate(-95deg) scale(0);
+  }
+  68% {
+    transform: rotate(10deg) scale(1.16);
+  }
+}
+@keyframes voice {
+  50% {
+    transform: scaleY(0.35);
+  }
+}
+@keyframes salute {
+  0% {
+    opacity: 0;
+    transform: translateY(42px) rotate(-27deg) scale(0.75);
+  }
+  28% {
+    opacity: 1;
+    transform: translateY(4px) rotate(9deg);
+  }
+  42% {
+    transform: translateY(12px) rotate(4deg);
+  }
+  56% {
+    transform: translateY(-9px) rotate(-9deg);
+  }
+  72% {
+    transform: rotate(6deg);
+  }
+  86% {
+    transform: rotate(-3deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes extend-finger {
+  0% {
+    transform: scaleY(0.34);
+  }
+  58% {
+    transform: scaleY(1.08);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+@keyframes burst {
+  from {
+    stroke-dashoffset: 32;
+    opacity: 0;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
 }

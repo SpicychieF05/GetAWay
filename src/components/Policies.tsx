@@ -19,6 +19,7 @@ function Policy({ title, copy }: { title: string; copy: string }) {
   return (
     <>
       <button
+        data-entrance
         className="flex items-center justify-between rounded-full bg-[#101413] px-7 py-6 text-xl font-medium text-white hover:bg-[#25584d] sm:text-2xl"
         onClick={() => dialog.current?.showModal()}
       >
