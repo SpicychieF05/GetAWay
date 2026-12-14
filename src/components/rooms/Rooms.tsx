@@ -8,26 +8,48 @@ import { Input } from "@/components/ui/input";
 import { PageHeader, RoomIntro, roomDate } from "@/components/recruiter/Workspace";
 import { accounts } from "@/lib/firebase/accounts";
 import { deadline, requirements, type Permissions, type RoomView } from "@/lib/rooms";
+import { AccountRequirement, useAccountDefault } from "./AccountRequirement";
 import dynamic from "next/dynamic";
 const SessionsChart = dynamic(
   () => import("@/components/recruiter/SessionsChart").then((m) => m.SessionsChart),
   { ssr: false },
 );
 
-export async function requestRoom(action: string, fields: Record<string, unknown> = {}) {
+export async function requestRoom(
+  action: string,
+  fields: Record<string, unknown> = {},
+  guestKey?: string,
+) {
   const user = accounts()?.auth.currentUser;
-  if (!user) throw new Error("Sign in to continue.");
+  const isPublic = action === "preview" || action === "guestJoin";
+  if (!isPublic && !user && !guestKey) throw new Error("Sign in to continue.");
   const response = await fetch("/api/rooms", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: "Bearer " + (await user.getIdToken()),
+      ...(isPublic
+        ? {}
+        : {
+            Authorization: guestKey ? "Guest " + guestKey : "Bearer " + (await user!.getIdToken()),
+          }),
     },
     body: JSON.stringify({ action, ...fields }),
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Unable to update room.");
-  return data as { rooms: RoomView[]; id: string; token: string; url: string; warning?: string };
+  return data as {
+    title: string;
+    company: string;
+    guestAllowed: boolean;
+    guestKey: string;
+    view?: RoomView;
+    terminal?: string;
+    rooms: RoomView[];
+    id: string;
+    token: string;
+    url: string;
+    warning?: string;
+  };
 }
 export function Requirements({
   value,
@@ -59,6 +81,7 @@ export function Requirements({
 
 export function NewRoom() {
   const router = useRouter();
+  const { required, setRequired } = useAccountDefault();
   const [later, setLater] = useState(false),
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
@@ -81,6 +104,7 @@ export function NewRoom() {
               title: data.get("title"),
               scheduledAt: later ? new Date(String(data.get("date"))).getTime() : null,
               permissions,
+              accountRequired: required,
               panelEnabled: data.has("panel"),
             });
             router.push("/interview/" + id);
@@ -94,7 +118,7 @@ export function NewRoom() {
           <svg
             aria-hidden="true"
             viewBox="0 0 320 110"
-            className="mx-auto h-32 w-full rounded-2xl bg-[#cbbfff] py-3"
+            className="calendar-art mx-auto h-32 w-full rounded-2xl bg-[#cbbfff] py-3"
             fill="none"
             stroke="#101917"
             strokeWidth="3"
@@ -162,7 +186,8 @@ export function NewRoom() {
             Allow up to four additional interviewers
           </label>
         </div>
-        <div className="panel p-6">
+        <div className="panel space-y-5 p-6">
+          <AccountRequirement required={required} change={setRequired} />
           <Requirements value={permissions} change={setPermissions} />
         </div>
         <div className="panel space-y-3 p-6">

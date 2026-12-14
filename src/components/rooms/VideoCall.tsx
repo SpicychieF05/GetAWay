@@ -146,6 +146,7 @@ const screen = { audio: false, resolution: { width: 1280, height: 720, frameRate
 
 export default function VideoCall({
   view,
+  guestKey,
   children,
   onEnd,
   ending,
@@ -153,6 +154,7 @@ export default function VideoCall({
   message,
 }: {
   view: RoomView;
+  guestKey?: string;
   children: ReactNode;
   onEnd: () => void;
   ending: boolean;
@@ -406,11 +408,15 @@ export default function VideoCall({
         }
         tracks.current = [...tracks.current, ...shared];
       }
-      const { url, token } = await requestRoom("video", {
-        id: view.id,
-        sessionId: view.sessionId,
-        mediaId: view.mediaId,
-      });
+      const { url, token } = await requestRoom(
+        "video",
+        {
+          id: view.id,
+          sessionId: view.sessionId,
+          mediaId: view.mediaId,
+        },
+        guestKey,
+      );
       if (attempt !== generation.current) return;
       await next.connect(url, token);
       if (attempt !== generation.current) {

@@ -12,7 +12,7 @@ const app = initializeApp({ projectId: "demo-getaway" }),
   const browser = await chromium.launch({
     channel: "chrome",
     args: [
-      "--use-fake-device-for-media-stream=device-count=3",
+      "--use-fake-device-for-media-stream=device-count=3,fps=10",
       "--use-fake-ui-for-media-stream",
       "--autoplay-policy=no-user-gesture-required",
     ],
@@ -63,17 +63,19 @@ const app = initializeApp({ projectId: "demo-getaway" }),
       await see(p, role === "candidate" ? "Welcome, Asha" : "Interview overview");
       return p;
     }
-    const host = await login("recruiter");
-    const candidate = await login("candidate");
-    await host.getByText("New interview", { exact: true }).last().click();
-    await host.getByLabel("Interview title").fill("Frontend engineer");
-    await btn(host, "Schedule for later").click();
-    const dt = new Date(Date.now() + 3600000);
-    await host
-      .locator("[name=date]")
-      .fill(new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
-    await host.getByLabel(/Allow up to/).check();
-    await btn(host, "Schedule interview").click();
+    const media = async (p, n) =>
+      p.waitForFunction(
+        (n) =>
+          Array.from(document.querySelectorAll("video")).filter(
+            (v) => v.videoWidth > 0 && v.currentTime > 0,
+          ).length >= n &&
+          Array.from(document.querySelectorAll("audio")).filter(
+            (a) => a.srcObject?.active && a.currentTime > 0,
+          ).length >=
+            n - 1,
+        n,
+        { timeout: 25000 },
+      );
     const join = async (p) => {
       await btn(p, "Check devices").click();
       await btn(p, "Join video").waitFor();
@@ -88,6 +90,68 @@ const app = initializeApp({ projectId: "demo-getaway" }),
         .first()
         .waitFor();
     };
+    const host = await login("recruiter");
+    const guest = await browser.newPage({ viewport: { width: 390, height: 840 } });
+    pages.push(guest);
+    guest.setDefaultTimeout(40000);
+    await host.goto(base + "/recruiter/initialize");
+    const access = host.getByRole("switch", { name: "Require a candidate account" });
+    await access.waitFor();
+    assert(await access.isChecked());
+    await host.getByLabel("Interview title").fill("Guest interview");
+    await btn(host, "Create room").click();
+    await btn(host, "Invite candidate").click();
+    const guestLink = await host.getByLabel("Single-use link").inputValue();
+    const url = new URL(guestLink);
+    const details = {
+      id: url.pathname.split("/").pop(),
+      token: url.hash.slice(1),
+      name: "Guest Test",
+      action: "guestJoin",
+    };
+    const endpoint = base + "/api/rooms";
+    const redeem = () => guest.request.post(endpoint, { data: details });
+    assert.equal((await redeem()).status(), 403);
+    await guest.goto(guestLink);
+    await btn(guest, "Sign in or create an account").waitFor();
+    assert.equal(await btn(guest, "Join as guest").count(), 0);
+    await access.click();
+    await host.getByText(/Candidates can join with a name/).waitFor();
+    await guest.reload();
+    await guest.getByLabel("Your name").fill(details.name);
+    await btn(guest, "Join as guest").click();
+    await see(guest, "You’re in the waiting room");
+    assert.equal((await redeem()).status(), 410);
+    await guest.reload();
+    await see(guest, "You’re in the waiting room");
+    assert.equal(await btn(guest, "Join video").count(), 0);
+    await btn(host, "Start interview").click();
+    await btn(host, "Admit").click();
+    await see(guest, "You’ve been admitted");
+    await join(host);
+    await join(guest);
+    await Promise.all([media(host, 2), media(guest, 2)]);
+    host.once("dialog", (d) => d.accept());
+    await btn(host, "End session").click();
+    await see(guest, "This room has ended.");
+    await host.getByRole("cell", { name: details.name }).waitFor();
+    console.log(
+      "PASS required account enforcement, one-use guest join, reload, admission and media",
+    );
+    await guest.close();
+    pages.pop();
+    await host.goto(base + "/recruiter/overview");
+
+    const candidate = await login("candidate");
+    await host.getByText("New interview", { exact: true }).last().click();
+    await host.getByLabel("Interview title").fill("Frontend engineer");
+    await btn(host, "Schedule for later").click();
+    const dt = new Date(Date.now() + 3600000);
+    await host
+      .locator("[name=date]")
+      .fill(new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+    await host.getByLabel(/Allow up to/).check();
+    await btn(host, "Schedule interview").click();
     // Load the full interview document before the call. Next dev compiles it
     // separately from the client-side navigation on first access.
     await btn(host, "Skip note and start early").waitFor();
@@ -129,19 +193,6 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     assert(await btn(candidate, "Join video").isDisabled());
     await candidate.getByLabel("Camera", { exact: true }).check();
     for (const page of [candidate, panel]) await join(page);
-    const media = async (p, n) =>
-      p.waitForFunction(
-        (n) =>
-          Array.from(document.querySelectorAll("video")).filter(
-            (v) => v.videoWidth > 0 && v.currentTime > 0,
-          ).length >= n &&
-          Array.from(document.querySelectorAll("audio")).filter(
-            (a) => a.srcObject?.active && a.currentTime > 0,
-          ).length >=
-            n - 1,
-        n,
-        { timeout: 25000 },
-      );
     await Promise.all(pages.map((p) => media(p, 3)));
     console.log("Three participants received live audio and video");
     for (const p of [host, candidate]) {

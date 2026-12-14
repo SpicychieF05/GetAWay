@@ -343,3 +343,71 @@
     opacity: 1;
   }
 }
+
+/* Signed-in screens use the same motion vocabulary as the landing page. */
+@media (prefers-reduced-motion: no-preference) {
+  .workspace :is(main, dialog[open]) > :is(section, form, div:not(.live-gallery)),
+  main.workspace > :is(header, section:not(.live-gallery)),
+  .workspace .panel > li {
+    animation: home-rise 430ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+  .workspace .panel > li:nth-child(2),
+  .workspace main > :nth-child(2) {
+    animation-delay: 65ms;
+  }
+  .workspace .panel > li:nth-child(3),
+  .workspace main > :nth-child(3) {
+    animation-delay: 120ms;
+  }
+  .workspace .studio-art,
+  .workspace svg:not(.recharts-surface, .lucide),
+  .workspace .lucide {
+    animation: home-pop 550ms 90ms backwards;
+    transform-origin: center;
+  }
+  .workspace .candidate-art > g {
+    animation: home-rise 530ms 90ms backwards;
+  }
+  .workspace .candidate-art > path:last-child,
+  .workspace .calendar-art > path:last-child {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: glint 760ms 360ms backwards;
+  }
+  .workspace .candidate-art > path:nth-of-type(2) {
+    stroke-dasharray: 80;
+    animation: draw-check 480ms 480ms backwards;
+  }
+  .workspace :is(button, a) {
+    transition:
+      translate 180ms,
+      scale 180ms,
+      background-color 180ms,
+      color 180ms;
+  }
+  .workspace :is(button:enabled, a):active {
+    scale: 0.96;
+  }
+  .workspace :is(button, a) .lucide {
+    transition: translate 180ms;
+  }
+  .workspace :is(button, a):hover .lucide-arrow-up-right {
+    translate: 3px -3px;
+  }
+  .workspace .live-gallery .lucide {
+    animation: none;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .workspace :is(button:enabled, a.rounded-full):hover {
+    translate: 0 -2px;
+  }
+}
+@keyframes draw-check {
+  from {
+    stroke-dashoffset: 80;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

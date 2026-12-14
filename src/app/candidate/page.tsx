@@ -55,7 +55,7 @@ export default function Candidate() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 px-5 pb-16 sm:px-9">
+    <main className="workspace mx-auto max-w-6xl space-y-8 px-5 pb-16 sm:px-9">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b py-5">
         <Link href="/">
           <Brand />
@@ -113,7 +113,7 @@ export default function Candidate() {
         </div>
         <svg
           aria-hidden="true"
-          className="absolute top-1/2 right-3 hidden w-[31%] -translate-y-1/2 sm:block"
+          className="candidate-art absolute top-1/2 right-3 hidden w-[31%] -translate-y-1/2 sm:block"
           viewBox="0 0 300 220"
           stroke="#201a32"
           strokeWidth="4"

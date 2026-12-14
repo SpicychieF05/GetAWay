@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { FirebaseError } from "firebase/app";
 import { usePathname, useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { AccountArt } from "./AccountArt";
 import { prepareDemoCandidate } from "@/lib/firebase/demoCandidate";
 import { ArrowUpRight, Building2, GraduationCap, Eye, EyeOff } from "lucide-react";
@@ -22,6 +23,7 @@ import { Brand } from "@/components/Brand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+const GuestEntry = dynamic(() => import("@/components/rooms/GuestEntry"));
 type Account = { user: User; profile: Profile; save: (profile: Profile) => Promise<void> };
 export const useAccount = () => useContext(Context);
 const Context = createContext<Account | null>(null);
@@ -820,7 +822,17 @@ export function AccountGate({ children }: { children: ReactNode }) {
         <Button onClick={() => location.reload()}>Retry</Button> <Logout />
       </Screen>
     );
-  if (!session) return <Login key={path} signup={path === "/signup"} />;
+  if (!session) {
+    const login = <Login key={path} signup={path === "/signup"} />;
+    const room = path.match(/^\/interview\/([a-f0-9-]{36})$/);
+    return room ? (
+      <GuestEntry key={path} id={room[1]}>
+        {login}
+      </GuestEntry>
+    ) : (
+      login
+    );
+  }
   const { user, profile } = session;
   if (!user.emailVerified) return <Verification user={user} />;
   async function save(next: Profile) {

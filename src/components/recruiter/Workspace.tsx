@@ -9,7 +9,7 @@ export function RoomIntro({ children }: { children: ReactNode }) {
       <div className="w-full min-w-0 space-y-4">{children}</div>
       <div
         aria-hidden="true"
-        className="aspect-[400/280] w-48 shrink-0 bg-[url('/studio.svg')] bg-contain bg-center bg-no-repeat sm:w-2/5 sm:max-w-72"
+        className="studio-art aspect-[400/280] w-48 shrink-0 bg-[url('/studio.svg')] bg-contain bg-center bg-no-repeat sm:w-2/5 sm:max-w-72"
       />
     </section>
   );

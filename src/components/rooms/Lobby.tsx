@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { accounts } from "@/lib/firebase/accounts";
 import { deadline, hour, requirements, type RoomView, type Permissions } from "@/lib/rooms";
+import { InvitationBanner } from "./InvitationBanner";
+import { AccountRequirement } from "./AccountRequirement";
 import { requestRoom, Requirements } from "./Rooms";
 
 function calendar(r: RoomView) {
@@ -70,8 +72,11 @@ function EditRequirements({
     </div>
   );
 }
-export function Lobby({ id }: { id: string }) {
-  const { user, profile } = useAccount()!;
+export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
+  const account = useAccount();
+  const user = account?.user,
+    profile = account?.profile;
+  const [preview, setPreview] = useState<{ title: string; company: string }>();
   const [room, setRoom] = useState<RoomView>(),
     [invite, setInvite] = useState<string | null>(null);
   const [busy, setBusy] = useState(false),
@@ -93,7 +98,7 @@ export function Lobby({ id }: { id: string }) {
     };
   }, []);
   useEffect(() => {
-    if (invite !== "") return;
+    if (guestKey || !user || invite !== "") return;
     return onSnapshot(
       doc(accounts()!.db, "profiles", user.uid, "interviews", id),
       (snap) => {
@@ -105,12 +110,57 @@ export function Lobby({ id }: { id: string }) {
         setError("Access unavailable. Check your invitation or return to your dashboard.");
       },
     );
-  }, [id, user.uid, invite]);
+  }, [id, user, invite, guestKey]);
+  useEffect(() => {
+    if (!guestKey) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const data = await requestRoom("guestStatus", { id }, guestKey);
+        if (!active) return;
+        if (data.terminal) {
+          setRoom(undefined);
+          setError(data.terminal);
+          try {
+            sessionStorage.removeItem("getaway:guest:" + id);
+          } catch {}
+          return;
+        }
+        setRoom(data.view);
+        setError("");
+      } catch (err) {
+        if (!active) return;
+        setError((err as Error).message);
+      }
+      if (active) timer = setTimeout(refresh, 4000);
+    }
+    void refresh();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [guestKey, id]);
+  useEffect(() => {
+    if (!invite) return;
+    let active = true;
+    requestRoom("preview", { id, token: invite })
+      .then((data) => {
+        if (active) setPreview(data);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [invite, id]);
+
   async function run(action: string, fields: Record<string, unknown> = {}) {
     setBusy(true);
     setError("");
     try {
-      const res = await requestRoom(action, { id, ...fields });
+      const res = await requestRoom(action, { id, ...fields }, guestKey);
       if (res.warning) setError(res.warning);
       if (action === "join") {
         history.replaceState(history.state, "", location.pathname);
@@ -132,7 +182,28 @@ export function Lobby({ id }: { id: string }) {
   const early = room && now < room.scheduledAt;
   const terminal = room && ["finished", "removed"].includes(room.status);
   const controls = !!host && !ended;
-  const home = profile.role === "candidate" ? "/candidate" : "/recruiter/overview";
+  const invitation = room
+    ? [
+        "You’re invited to " + room.title + " on GetAWay.",
+        room.company +
+          " · " +
+          new Date(room.scheduledAt).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+          }) +
+          " (" +
+          Intl.DateTimeFormat().resolvedOptions().timeZone +
+          ")",
+        "",
+        "Join with this private, single-use link:",
+        link,
+      ].join("\n")
+    : "";
+  const home = guestKey
+    ? "/"
+    : profile?.role === "candidate"
+      ? "/candidate"
+      : "/recruiter/overview";
   function endSession() {
     if (!room || !confirm("End this session and close the room for everyone?")) return;
     if (room.sessionId) void run("finish", { sessionId: room.sessionId });
@@ -204,7 +275,14 @@ export function Lobby({ id }: { id: string }) {
                     <h2 className="section-title">Active candidate</h2>
                     {host.active ? (
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                        <span className="break-all">{host.active.name}</span>
+                        <span className="break-all">
+                          {host.active.name}
+                          {host.active.guest && (
+                            <small className="block text-primary">
+                              Guest · Unverified {host.active.email}
+                            </small>
+                          )}
+                        </span>
                         <Button variant="destructive" disabled={busy} onClick={endSession}>
                           End session
                         </Button>
@@ -232,7 +310,14 @@ export function Lobby({ id }: { id: string }) {
                           key={p.uid}
                           className="flex flex-wrap items-center justify-between gap-3"
                         >
-                          <span className="break-all">{p.name}</span>
+                          <span className="break-all">
+                            {p.name}
+                            {p.guest && (
+                              <small className="block text-primary">
+                                Guest · Unverified {p.email}
+                              </small>
+                            )}
+                          </span>
                           <div className="flex gap-2">
                             {limit === 10 && (
                               <Button
@@ -310,11 +395,17 @@ export function Lobby({ id }: { id: string }) {
                 </div>
                 {link && (
                   <>
+                    <InvitationBanner title={room.title} company={room.company} />
                     <p className="text-sm text-primary">{linkType} invitation · Single use</p>
                     <Input
                       readOnly
                       aria-label="Single-use link"
                       value={link}
+                      onCopy={(event) => {
+                        event.preventDefault();
+                        event.clipboardData.setData("text/plain", invitation);
+                        setCopied(true);
+                      }}
                       onFocus={(e) => e.target.select()}
                     />
                     <div className="flex items-center gap-4">
@@ -322,14 +413,14 @@ export function Lobby({ id }: { id: string }) {
                         variant="secondary"
                         onClick={async () => {
                           try {
-                            await navigator.clipboard.writeText(link);
+                            await navigator.clipboard.writeText(invitation);
                             setCopied(true);
                           } catch {
                             setError("Select the link and copy it manually.");
                           }
                         }}
                       >
-                        {copied ? "Copied" : "Copy link"}
+                        {copied ? "Copied" : "Copy invitation"}
                       </Button>
                       <a
                         className="text-sm text-primary"
@@ -337,7 +428,7 @@ export function Lobby({ id }: { id: string }) {
                           "mailto:?subject=" +
                           encodeURIComponent(room.title) +
                           "&body=" +
-                          encodeURIComponent(link)
+                          encodeURIComponent(invitation)
                         }
                       >
                         Open email
@@ -349,12 +440,22 @@ export function Lobby({ id }: { id: string }) {
             )}
             <section className="panel space-y-4 p-5">
               {controls ? (
-                <EditRequirements
-                  key={JSON.stringify(room.permissions)}
-                  initial={room.permissions}
-                  busy={busy}
-                  save={(permissions) => run("settings", { permissions })}
-                />
+                <>
+                  <AccountRequirement
+                    required={room.accountRequired !== false}
+                    busy={busy}
+                    change={(accountRequired) => run("access", { accountRequired })}
+                  />
+                  <p className="description">
+                    Applies to new joins, including unused links. Panel members always sign in.
+                  </p>
+                  <EditRequirements
+                    key={JSON.stringify(room.permissions)}
+                    initial={room.permissions}
+                    busy={busy}
+                    save={(permissions) => run("settings", { permissions })}
+                  />
+                </>
               ) : (
                 <>
                   <h2 className="section-title">Required devices and sharing</h2>
@@ -381,16 +482,16 @@ export function Lobby({ id }: { id: string }) {
       </div>
     ) : null;
   return (
-    <main className="mx-auto max-w-5xl space-y-7 px-4 py-7 sm:px-8 [&:has(.live-gallery)>:not(.live-gallery)]:hidden">
+    <main className="workspace mx-auto max-w-5xl space-y-7 px-4 py-7 sm:px-8 [&:has(.live-gallery)>:not(.live-gallery)]:hidden">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <Link href={home}>
           <Brand />
         </Link>
         <div className="flex items-center gap-5">
           <Link className="text-sm text-primary" href={home}>
-            Dashboard
+            {guestKey ? "Home" : "Dashboard"}
           </Link>
-          <Logout />
+          {!guestKey && <Logout />}
         </div>
       </header>
       {error && (
@@ -426,10 +527,14 @@ export function Lobby({ id }: { id: string }) {
             </g>
             <path d="M218 8L222 22 236 26 222 30 218 44 214 30 200 26 214 22Z" fill="#ffcf87" />
           </svg>
-          <h1 className="page-title">Interview invitation</h1>
+          {preview ? (
+            <InvitationBanner {...preview} />
+          ) : (
+            <h1 className="page-title">Interview invitation</h1>
+          )}
           <p className="description break-words">
-            Join as {profile.name} ({user.email}). This single-use invitation will be linked to this
-            account.
+            Join as {profile?.name} ({user?.email}). This single-use invitation will be linked to
+            this account.
           </p>
           <Button disabled={busy} onClick={() => run("join", { token: invite })}>
             Accept invitation
@@ -487,6 +592,7 @@ export function Lobby({ id }: { id: string }) {
                 <VideoCall
                   key={room.mediaId}
                   view={room}
+                  guestKey={guestKey}
                   onEnd={endSession}
                   ending={busy}
                   remaining={countdown(deadline(room) - now)}

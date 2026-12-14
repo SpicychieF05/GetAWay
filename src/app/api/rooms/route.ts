@@ -1,6 +1,6 @@
 import { liveKitServer } from "@/lib/livekit/server";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { caller } from "./store";
+import { caller, roomStore } from "./store";
 import {
   Timestamp,
   doc,
@@ -61,19 +61,76 @@ function permissions(value: Partial<Permissions> | null): Permissions {
   );
   return { camera: value.camera, microphone: value.microphone, screen: value.screen };
 }
+function roomInfo(room: Room): RoomInfo {
+  return {
+    id: room.id,
+    accountRequired: room.accountRequired !== false,
+    title: room.title,
+    company: room.company,
+    createdAt: room.createdAt,
+    scheduledAt: room.scheduledAt,
+    startedAt: room.startedAt,
+    endedAt: room.endedAt,
+    locked: room.locked,
+    panelEnabled: room.panelEnabled,
+    permissions: room.permissions,
+  };
+}
 function response(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 export async function POST(request: Request) {
   try {
-    const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
-    check(bearer, "Sign in to continue.", 401);
-    const user = await caller(bearer);
-    check(user, "Sign in with a verified email.", 401);
-    const { uid, db, profile } = user;
     const body = await request.json().catch(() => null);
     check(typeof body?.action === "string", "Invalid action.");
     const { action } = body;
+    const id = action === "create" ? randomUUID() : body.id;
+    if (action !== "list")
+      check(typeof id === "string" && /^[0-9a-f-]{36}$/.test(id), "Invalid room link.");
+    const auth = request.headers.get("authorization");
+    const bearer = auth?.match(/^Bearer (\S+)$/)?.[1];
+    const guestKey = auth?.match(/^Guest ([a-f0-9]{64})$/)?.[1];
+    const joining = action === "guestJoin";
+    if (joining || action === "preview") {
+      check(
+        typeof body.token === "string" && /^[a-f0-9]{64}$/.test(body.token),
+        "Invalid invitation.",
+      );
+    } else if (guestKey) {
+      check(["guestStatus", "video", "leave"].includes(action), "Guests cannot manage rooms.", 403);
+    } else check(bearer && action !== "guestStatus", "Sign in to continue.", 401);
+
+    const user = bearer ? await caller(bearer) : null;
+    if (bearer) check(user, "Sign in with a verified email.", 401);
+    const db = user?.db ?? (await roomStore());
+    if (action === "preview") {
+      const ref = doc(db, "rooms", id);
+      const ticket = (await getDoc(doc(ref, "invites", digest(body.token)))).data();
+      check(ticket && ticket.expiresAt > Date.now(), "Invitation already used or expired.", 410);
+      const room = (await getDoc(ref)).data() as Room | undefined;
+      check(room && deadline(room) > Date.now(), "This room has ended or expired.", 410);
+      return response({
+        title: room.title,
+        company: room.company,
+        scheduledAt: room.scheduledAt,
+        guestAllowed: ticket.seat === "candidate" && room.accountRequired === false,
+      });
+    }
+    // Only the tab that redeemed the invitation receives this random key.
+    // The room stores its scoped hash, never the key itself.
+    const secret = joining ? randomBytes(32).toString("hex") : guestKey;
+    const guestId = secret ? "guest-" + digest(id + ":" + secret) : null;
+    const uid = guestId ?? user!.uid;
+    const guestName = joining ? text(body.name, 100) : "";
+    const email = joining ? text(body.email ?? "", 254) : "";
+    if (joining) {
+      check(guestName, "Enter your name.");
+      check(
+        !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+        "Enter a valid email or leave it blank.",
+      );
+    }
+    const profile = guestId ? { role: "candidate", name: guestName, company: "" } : user!.profile;
     const views = (id: string) => collection(db, "profiles", id, "interviews");
     if (action === "list") {
       const docs = await getDocs(
@@ -86,9 +143,28 @@ export async function POST(request: Request) {
       );
       return response({ rooms: docs.docs.map((d) => d.data()) });
     }
-    const id = action === "create" ? randomUUID() : body.id;
-    check(typeof id === "string" && /^[0-9a-f-]{36}$/.test(id), "Invalid room link.");
     const ref = doc(db, "rooms", id);
+    if (action === "guestStatus") {
+      const room = (await getDoc(ref)).data() as Room | undefined;
+      check(room, "Interview unavailable.", 404);
+      const active = room.active?.uid === uid;
+      const waiting = room.waiting.find((person) => person.uid === uid);
+      check(
+        active || waiting || room.attendance?.some((person) => person.uid === uid),
+        "Guest session unavailable.",
+        403,
+      );
+      if (deadline(room) <= Date.now()) return response({ terminal: "This room has ended." });
+      if (!active && !waiting) return response({ terminal: "You are no longer in this room." });
+      const view: RoomView = {
+        ...roomInfo(room),
+        seat: "candidate",
+        status: active ? "active" : "waiting",
+        sessionId: active ? room.sessionId : null,
+        mediaId: active ? (room.mediaId ?? null) : null,
+      };
+      return response({ view });
+    }
     if (action === "video") {
       const authorize = async () => {
         const room = (await getDoc(ref)).data() as Room | undefined;
@@ -111,9 +187,14 @@ export async function POST(request: Request) {
           "Refresh your room before joining.",
           409,
         );
-        return { seat, mediaId: room.mediaId, until: deadline(room) };
+        return {
+          seat,
+          mediaId: room.mediaId,
+          until: deadline(room),
+          name: guestId ? room.active!.name : profile.name,
+        };
       };
-      const { seat, mediaId } = await authorize();
+      const { seat, mediaId, name } = await authorize();
       check(
         profile?.role === (seat === "candidate" ? "candidate" : "recruiter"),
         "Check your account role.",
@@ -136,7 +217,7 @@ export async function POST(request: Request) {
       const token = await video.joinToken(
         mediaId,
         uid,
-        profile.name,
+        name,
         seat,
         Math.max(1, Math.min(60, Math.floor((until - Date.now()) / 1000))),
       );
@@ -179,6 +260,7 @@ export async function POST(request: Request) {
           startedAt: null,
           endedAt: null,
           locked: false,
+          accountRequired: body.accountRequired !== false,
           panelEnabled: body.panelEnabled === true,
           permissions: permissions(body.permissions),
           waiting: [],
@@ -196,9 +278,13 @@ export async function POST(request: Request) {
         room = data;
         priorMedia = room.mediaId ?? null;
         const host = room.owner === uid;
-        check(host || action === "join" || action === "leave", "Only the host can do that.", 403);
+        check(
+          host || joining || action === "join" || action === "leave",
+          "Only the host can do that.",
+          403,
+        );
         check(now < deadline(room), "This room has ended or expired.", 410);
-        if (action === "invite" || action === "join") {
+        if (action === "invite" || joining || action === "join") {
           check(!room.locked, "The room is locked.", 409);
           if (action === "invite") {
             check(
@@ -229,7 +315,17 @@ export async function POST(request: Request) {
             409,
           );
           check(ticket.seat === "candidate" || ticket.seat === "panel", "Invalid invitation.", 403);
-          const person = { uid, name: profile.name };
+          if (joining)
+            check(
+              ticket.seat === "candidate" && room.accountRequired === false,
+              "Sign in with a verified account for this invitation.",
+              403,
+            );
+          const person: Person = {
+            uid,
+            name: profile.name,
+            ...(joining ? { guest: true, ...(email ? { email } : {}) } : {}),
+          };
           if (ticket.seat === "panel") {
             check(
               room.panelEnabled && profile.role === "recruiter",
@@ -245,7 +341,7 @@ export async function POST(request: Request) {
           }
           // Count the first accepted invitation once, even after leaving and rejoining.
           if (room.attendance && !room.attendance.some((entry) => entry.uid === uid)) {
-            room.attendance.push({ ...person, seat: ticket.seat, joinedAt: now });
+            room.attendance.push({ uid, name: person.name, seat: ticket.seat, joinedAt: now });
           }
           tx.update(invite, { expiresAt: 0 });
         } else if (action === "start") {
@@ -257,6 +353,9 @@ export async function POST(request: Request) {
           room.startedAt = now;
           // Keep the host connected when the first candidate is admitted.
           room.mediaId = randomUUID();
+        } else if (action === "access") {
+          check(typeof body.accountRequired === "boolean", "Choose an account requirement.");
+          room.accountRequired = body.accountRequired;
         } else if (action === "settings") {
           room.permissions = permissions(body.permissions);
         } else if (action === "lock") {
@@ -327,20 +426,10 @@ export async function POST(request: Request) {
       }
       // Only server-side state contains the roster. Each member listens to their own projection.
       const { owner, waiting, panel, active, sessionId, earlyNote, completed } = room;
-      const info: RoomInfo = {
-        id,
-        title: room.title,
-        company: room.company,
-        createdAt: room.createdAt,
-        scheduledAt: room.scheduledAt,
-        startedAt: room.startedAt,
-        endedAt: room.endedAt,
-        locked: room.locked,
-        panelEnabled: room.panelEnabled,
-        permissions: room.permissions,
-      };
+      const info = roomInfo(room);
       const expiresAt = Timestamp.fromMillis(deadline(room) + 10 * day);
       const publish = (userId: string, seat: RoomView["seat"], status: RoomView["status"]) => {
+        if (userId.startsWith("guest-")) return;
         const view: RoomView = {
           ...info,
           seat,
@@ -371,13 +460,14 @@ export async function POST(request: Request) {
       if (active && (broadcast || priorMedia !== room.mediaId))
         publish(active.uid, "candidate", "active");
       for (const { person, status, seat } of outgoing)
-        tx.set(doc(views(person.uid), id), {
-          ...info,
-          seat,
-          status: room.endedAt ? "ended" : status,
-          sessionId: null,
-          expiresAt: Timestamp.fromMillis(now + 10 * day),
-        });
+        if (!person.guest)
+          tx.set(doc(views(person.uid), id), {
+            ...info,
+            seat,
+            status: room.endedAt ? "ended" : status,
+            sessionId: null,
+            expiresAt: Timestamp.fromMillis(now + 10 * day),
+          });
       return { id, close: priorMedia !== room.mediaId ? priorMedia : null };
     });
     if ("close" in result && result.close) {
@@ -396,6 +486,7 @@ export async function POST(request: Request) {
           });
       }
     }
+    if (joining) return response({ guestKey: secret });
     return response("token" in result ? { token: result.token } : { id });
   } catch (e) {
     if (e instanceof Problem) return response({ error: e.message }, e.status);

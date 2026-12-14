@@ -89,7 +89,7 @@ export default function RecruiterLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="workspace flex min-h-dvh">
       <a
         href="#content"
         className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-4"

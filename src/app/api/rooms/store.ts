@@ -39,13 +39,7 @@ async function openStore() {
 }
 let store: Promise<Firestore> | undefined;
 export async function caller(token: string) {
-  const { FIRESTORE_EMULATOR_HOST: db, FIREBASE_AUTH_EMULATOR_HOST: auth } = process.env;
-  if (
-    !projectId ||
-    !apiKey ||
-    !(local ? db === "127.0.0.1:8181" && auth === "127.0.0.1:9099" : !db && !auth)
-  )
-    throw new Error("Invalid Firebase configuration");
+  const { db, auth } = configuration();
   // Firebase validates the ID token against this project's API key. A second
   // check in Firestore enforces the verified email and password provider.
   const origin = local
@@ -94,9 +88,23 @@ export async function caller(token: string) {
     name: fields.name.stringValue as string,
     company: fields.company.stringValue as string,
   };
-  store ??= openStore().catch((error) => {
+  return { uid, profile, db: await roomStore() };
+}
+
+function configuration() {
+  const { FIRESTORE_EMULATOR_HOST: db, FIREBASE_AUTH_EMULATOR_HOST: auth } = process.env;
+  if (
+    !projectId ||
+    !apiKey ||
+    !(local ? db === "127.0.0.1:8181" && auth === "127.0.0.1:9099" : !db && !auth)
+  )
+    throw new Error("Invalid Firebase configuration");
+  return { db, auth };
+}
+export function roomStore() {
+  configuration();
+  return (store ??= openStore().catch((error) => {
     store = undefined;
     throw error;
-  });
-  return { uid, profile, db: await store };
+  }));
 }
