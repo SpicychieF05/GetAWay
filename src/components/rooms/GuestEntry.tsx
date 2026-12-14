@@ -6,7 +6,7 @@ import { ShieldCheck, UserRound } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { requestRoom } from "./Rooms";
+import { RoomPin, requestRoom } from "./Rooms";
 import { Lobby } from "./Lobby";
 
 export default function GuestEntry({ id, children }: { id: string; children: ReactNode }) {
@@ -17,6 +17,7 @@ export default function GuestEntry({ id, children }: { id: string; children: Rea
   const [preview, setPreview] = useState<{
     title: string;
     company: string;
+    pinRequired: boolean;
     guestAllowed: boolean;
   }>();
   const [busy, setBusy] = useState(false);
@@ -72,6 +73,7 @@ export default function GuestEntry({ id, children }: { id: string; children: Rea
                 const { guestKey } = await requestRoom("guestJoin", {
                   id,
                   token,
+                  pin: data.get("pin"),
                   name: data.get("name"),
                   email: data.get("email"),
                 });
@@ -80,9 +82,11 @@ export default function GuestEntry({ id, children }: { id: string; children: Rea
                 } catch {
                   /* The in-memory session still works. */
                 }
-                history.replaceState(history.state, "", location.pathname);
+                history.replaceState(null, "", location.pathname);
                 setKey(guestKey);
               } catch (err) {
+                if ((err as Error).message.includes("PIN"))
+                  setPreview({ ...preview, pinRequired: true });
                 setError((err as Error).message);
               } finally {
                 setBusy(false);
@@ -90,6 +94,7 @@ export default function GuestEntry({ id, children }: { id: string; children: Rea
             }}
           >
             <h1 className="page-title">Join as a guest</h1>
+            {preview.pinRequired && <RoomPin />}
             <label className="grid gap-2">
               Your name
               <Input required name="name" autoComplete="name" maxLength={100} pattern=".*\S.*" />

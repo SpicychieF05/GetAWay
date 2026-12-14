@@ -7,6 +7,7 @@ const VideoCall = dynamic(() => import("./VideoCall"), { ssr: false });
 import { doc, onSnapshot } from "firebase/firestore";
 import { Brand } from "@/components/Brand";
 import { useAccount, Logout } from "@/components/account/AccountGate";
+import { RoomPin } from "./Rooms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { accounts } from "@/lib/firebase/accounts";
@@ -83,7 +84,12 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
   const account = useAccount();
   const user = account?.user,
     profile = account?.profile;
-  const [preview, setPreview] = useState<{ title: string; company: string }>();
+  const [pin, setPin] = useState("");
+  const [preview, setPreview] = useState<{
+    pinRequired: boolean;
+    title: string;
+    company: string;
+  }>();
   const [room, setRoom] = useState<RoomView>(),
     [invite, setInvite] = useState<string | null>(null);
   const [busy, setBusy] = useState(false),
@@ -170,7 +176,7 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
       const res = await requestRoom(action, { id, ...fields }, guestKey);
       if (res.warning) setError(res.warning);
       if (action === "join") {
-        history.replaceState(history.state, "", location.pathname);
+        history.replaceState(null, "", location.pathname);
         setInvite("");
       }
       if (action === "invite") {
@@ -179,6 +185,8 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
         setLink(location.origin + "/interview/" + id + "#" + res.token);
       }
     } catch (e) {
+      if (preview && (e as Error).message.includes("PIN"))
+        setPreview({ ...preview, pinRequired: true });
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -270,10 +278,17 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
                         variant="destructive"
                         disabled={busy}
                         onClick={() => {
-                          if (confirm("End this room for everyone?")) run("end");
+                          if (
+                            confirm(
+                              room.startedAt
+                                ? "End this room for everyone?"
+                                : "Cancel this room and expire its invitations?",
+                            )
+                          )
+                            run(room.startedAt ? "end" : "cancel");
                         }}
                       >
-                        End room
+                        {room.startedAt ? "End room" : "Cancel room"}
                       </Button>
                     )}
                   </div>
@@ -282,8 +297,19 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
                   )}
                   <p className="description">
                     {host.completed} completed ·{" "}
-                    {room.locked ? "New joins blocked" : "Open to invitees"}
+                    {room.locked ? "PIN required for candidates" : "Open to invitees"}
                   </p>
+                  {room.locked && (
+                    <div className="mt-4 rounded-2xl bg-primary/10 p-4">
+                      <p className="text-sm">Candidate PIN</p>
+                      <strong className="font-mono text-2xl tracking-[.25em] text-primary">
+                        {host.pin ?? "Unlock and lock again"}
+                      </strong>
+                      <p className="description">
+                        Send separately from the invitation. Lock again to generate a new PIN.
+                      </p>
+                    </div>
+                  )}
                 </section>
                 <section id="room-people" className="panel scroll-mt-20 divide-y px-5">
                   <div className="py-5">
@@ -298,6 +324,19 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
                             </small>
                           )}
                         </span>
+                        <Button
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() =>
+                            run("hold", {
+                              target: host.active?.uid,
+                              mediaId: room.mediaId,
+                              sessionId: room.sessionId,
+                            })
+                          }
+                        >
+                          Move to waiting room
+                        </Button>
                         <Button variant="destructive" disabled={busy} onClick={endSession}>
                           End session
                         </Button>
@@ -318,7 +357,8 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
                   ).map(([label, people, limit]) => (
                     <div className="space-y-3 py-5" key={label}>
                       <h2 className="section-title">
-                        {label} · {people.length}/{limit}
+                        {label} · {people.length}
+                        {people.length <= limit && "/" + limit}
                       </h2>
                       {people.map((p) => (
                         <div
@@ -327,13 +367,31 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
                         >
                           <span className="break-all">
                             {p.name}
+                            {p.held && (
+                              <small className="block text-primary">In waiting room</small>
+                            )}
                             {p.guest && (
                               <small className="block text-primary">
                                 Guest · Unverified {p.email}
                               </small>
                             )}
                           </span>
-                          <div className="flex gap-2">
+                          <div className="flex flex-wrap gap-2">
+                            {limit === 4 && room.startedAt && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  run(p.held ? "resumePanel" : "hold", {
+                                    target: p.uid,
+                                    mediaId: room.mediaId,
+                                  })
+                                }
+                              >
+                                {p.held ? "Readmit interviewer" : "Move to waiting room"}
+                              </Button>
+                            )}
                             {limit === 10 && (
                               <Button
                                 size="sm"
@@ -388,7 +446,7 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
             )}
           </div>
           <aside className="space-y-5">
-            {controls && !room.locked && (
+            {controls && (
               <section id="room-invites" className="panel scroll-mt-20 space-y-4 p-5">
                 <h2 className="section-title">Invite someone</h2>
                 <p className="description">
@@ -551,7 +609,11 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
             Join as {profile?.name} ({user?.email}). This single-use invitation will be linked to
             this account.
           </p>
-          <Button disabled={busy} onClick={() => run("join", { token: invite })}>
+          {preview?.pinRequired && <RoomPin onChange={setPin} />}
+          <Button
+            disabled={busy || !preview || (preview.pinRequired && pin.length !== 6)}
+            onClick={() => run("join", { token: invite, pin })}
+          >
             Accept invitation
           </Button>
           <Link

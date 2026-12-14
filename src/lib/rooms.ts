@@ -1,4 +1,4 @@
-export type Person = { uid: string; name: string; guest?: boolean; email?: string };
+export type Person = { uid: string; name: string; held?: boolean; guest?: boolean; email?: string };
 export type Permissions = { camera: boolean; microphone: boolean; screen: boolean };
 export type Seat = "host" | "panel" | "candidate";
 export type RoomInfo = {
@@ -20,6 +20,7 @@ export interface Attendance extends Person {
   seat: Seat;
 }
 export type HostDetails = {
+  pin?: string;
   attendance?: Attendance[];
   waiting: Person[];
   panel: Person[];

@@ -51,6 +51,7 @@ export async function requestRoom(
   return data as {
     title: string;
     company: string;
+    pinRequired: boolean;
     guestAllowed: boolean;
     guestKey: string;
     view?: RoomView;
@@ -62,6 +63,24 @@ export async function requestRoom(
     url: string;
     warning?: string;
   };
+}
+export function RoomPin({ onChange }: { onChange?: (pin: string) => void }) {
+  return (
+    <label className="grid gap-2 text-left">
+      Room PIN
+      <Input
+        name="pin"
+        required
+        autoComplete="off"
+        pattern="[A-Za-z0-9]{6}"
+        maxLength={6}
+        placeholder="6 letters and numbers"
+        className="text-center font-mono uppercase tracking-widest placeholder:normal-case placeholder:tracking-normal"
+        onChange={(e) => onChange?.(e.target.value)}
+      />
+      <small className="description">Ask your host for the six-character PIN.</small>
+    </label>
+  );
 }
 export function Requirements({
   value,
@@ -232,6 +251,14 @@ export function NewRoom() {
           {error && <p role="alert">{error}</p>}
           <Button type="submit" disabled={pending}>
             {pending ? "Creating…" : later ? "Schedule interview" : "Create room"}
+          </Button>{" "}
+          <Button
+            type="button"
+            disabled={pending}
+            variant="outline"
+            onClick={() => router.push("/recruiter/overview")}
+          >
+            Cancel room
           </Button>
         </div>
       </form>
@@ -240,6 +267,24 @@ export function NewRoom() {
 }
 export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | "analytics" }) {
   const [budget, setBudget] = useState<{ usage: Usage; offset: number }>();
+  const [ending, setEnding] = useState("");
+  const [notice, setNotice] = useState("");
+  async function endRoom(room: RoomView) {
+    if (!confirm('End "' + room.title + '" for everyone? All invitation links will expire.'))
+      return;
+    setEnding(room.id);
+    setNotice("");
+    try {
+      const result = await requestRoom("end", { id: room.id });
+      setNotice(result.warning ?? "Room ended.");
+      const updated = await requestRoom("list");
+      setList(updated.rooms.sort((a, b) => b.createdAt - a.createdAt));
+    } catch (err) {
+      setNotice((err as Error).message);
+    } finally {
+      setEnding("");
+    }
+  }
   const [list, setList] = useState<RoomView[]>(),
     [error, setError] = useState("");
   useEffect(() => {
@@ -380,6 +425,7 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
               Interview records are available for 10 days after a session or room ends.
             </p>
           )}
+          {notice && <p role="status">{notice}</p>}
           {!visibleRooms?.length ? (
             <p className="panel p-6 text-muted-foreground">
               {candidate
@@ -399,20 +445,34 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
                       min · {r.seat}
                     </p>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="text-sm text-primary">
-                      {r.endedAt || r.status === "ended"
-                        ? "Ended"
-                        : ["removed", "finished"].includes(r.status)
-                          ? r.status
-                          : deadline(r) <= now
-                            ? "Ended"
-                            : r.status === "waiting"
-                              ? "Waiting"
-                              : r.startedAt
-                                ? "In progress"
-                                : "Scheduled"}
+                      {r.endedAt && !r.startedAt
+                        ? "Cancelled"
+                        : r.endedAt || r.status === "ended"
+                          ? "Ended"
+                          : ["removed", "finished"].includes(r.status)
+                            ? r.status
+                            : deadline(r) <= now
+                              ? "Ended"
+                              : r.status === "waiting"
+                                ? "Waiting"
+                                : r.startedAt
+                                  ? "In progress"
+                                  : "Scheduled"}
                     </span>
+                    {mode === "sessions" &&
+                      r.seat === "host" &&
+                      !r.endedAt &&
+                      deadline(r) > now && (
+                        <Button
+                          variant="destructive"
+                          disabled={!!ending}
+                          onClick={() => endRoom(r)}
+                        >
+                          {ending === r.id ? "Ending…" : "End room"}
+                        </Button>
+                      )}
                     {(!history ||
                       r.status === "ended" ||
                       (!!r.startedAt && deadline(r) <= now && r.status !== "removed")) && (

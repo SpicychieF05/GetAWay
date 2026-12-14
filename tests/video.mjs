@@ -112,6 +112,13 @@ const app = initializeApp({ projectId: "demo-getaway" }),
         data,
       });
 
+    await btn(host, "Cancel room").waitFor();
+    await btn(host, "Lock room").click();
+    const pin = await host
+      .getByText(/^[A-Z0-9]{6}$/)
+      .first()
+      .innerText();
+    assert.match(pin, /^[A-Z0-9]{6}$/);
     await btn(host, "Invite candidate").click();
     const guestLink = await host.getByLabel("Single-use link").inputValue();
     const url = new URL(guestLink);
@@ -148,6 +155,8 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await access.click();
     await host.getByText(/Candidates can join with a name/).waitFor();
     await guest.reload();
+    assert.equal((await redeem()).status(), 409);
+    await guest.locator("[name=pin]").fill(pin);
     await guest.getByLabel("Your name").fill(details.name);
     await btn(guest, "Join as guest").click();
     await see(guest, "You’re in the waiting room");
@@ -285,6 +294,21 @@ const app = initializeApp({ projectId: "demo-getaway" }),
           .evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
       );
     }
+    await btn(host, "Pin Asha camera").click();
+    await btn(host, "Unpin Asha camera").waitFor();
+    await btn(host, "Pin your camera").click();
+    await btn(host, "Unpin your camera").click();
+    await btn(host, "Mute Asha").click();
+    await btn(candidate, "Unmute").click();
+    assert(
+      await candidate.evaluate(
+        () => !document.dispatchEvent(new MouseEvent("contextmenu", { cancelable: true })),
+      ),
+    );
+    await candidate.keyboard.press("PrintScreen");
+    await candidate.locator("body > dialog[open]").waitFor();
+    await candidate.locator("body > dialog[open]").waitFor({ state: "hidden" });
+    console.log("PASS pin, remote mute, context menu and privacy cover");
     await btn(candidate, "Mute").click();
     await btn(candidate, "Unmute").click();
     await btn(candidate, "Camera off").click();
@@ -305,6 +329,8 @@ const app = initializeApp({ projectId: "demo-getaway" }),
         document.querySelectorAll("video").length === 4 &&
         document.querySelector("video").videoWidth > 0,
     );
+    await btn(host, "Pin your screen").click();
+    await btn(host, "Unpin your screen").click();
     await btn(host, "Stop sharing").click();
     await btn(panel, "Leave video").click();
     await host.getByText(/2\/6/).first().waitFor();
@@ -312,6 +338,15 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     console.log("Panel rejoined");
     await media(panel, 3);
     await btn(host, "Settings").click();
+    await btn(host, "Move to waiting room").last().click();
+    await see(panel, "You’re in the waiting room");
+    await btn(host, "Readmit interviewer").click();
+    await see(panel, "You’ve joined the panel");
+    await btn(host, "Move to waiting room").first().click();
+    await see(candidate, "You’re in the waiting room");
+    await btn(host, "Admit").click();
+    await see(candidate, "You’ve been admitted");
+    console.log("PASS candidate and panel hold/readmission");
     await btn(host, "Remove").click();
     await see(panel, "You have left this room.");
     await btn(host, "Check devices").waitFor();
@@ -345,6 +380,21 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await host.getByRole("link", { name: "Dashboard" }).click();
     await see(host, "Ended");
     assert.equal(await candidate.locator("video").count(), 0);
+    await host.goto(base + "/recruiter/sessions");
+    host.once("dialog", (d) => d.accept());
+    await host
+      .getByRole("listitem")
+      .filter({ hasText: "Extra 10" })
+      .getByText("End room", { exact: true })
+      .click();
+    await see(host, "Room ended.");
+    await host.goto(base + "/recruiter/initialize");
+    await host.getByLabel("Interview title").fill("Cancel this");
+    await btn(host, "Create room").click();
+    host.once("dialog", (d) => d.accept());
+    await btn(host, "Cancel room").click();
+    await see(host, "Never started");
+    console.log("PASS sessions end and lobby cancellation");
     console.log("PASS controls, screen sharing, rejoin, panel removal and session cleanup");
   } catch (e) {
     console.error(e.name, e.message.slice(0, 350), e.stack.split("\n").at(-1));

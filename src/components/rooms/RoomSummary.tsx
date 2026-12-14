@@ -43,7 +43,9 @@ export default function RoomSummary({ room }: { room: RoomView }) {
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="mb-2 text-sm font-medium text-primary">Room ended</p>
+          <p className="mb-2 text-sm font-medium text-primary">
+            {room.endedAt && !room.startedAt ? "Room cancelled" : "Room ended"}
+          </p>
           <h2 className="page-title">Interview summary</h2>
         </div>
         {room.host && (

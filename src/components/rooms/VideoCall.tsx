@@ -13,6 +13,8 @@ import {
   VideoPresets,
 } from "livekit-client";
 import {
+  Pin,
+  PinOff,
   Mic,
   MicOff,
   Video,
@@ -74,7 +76,19 @@ function Media({
   );
 }
 
-function Tile({ person, share = false }: { person: Participant; share?: boolean }) {
+function Tile({
+  person,
+  share,
+  pinned,
+  onPin,
+  onMute,
+}: {
+  person: Participant;
+  share: boolean;
+  pinned: boolean;
+  onPin: () => void;
+  onMute?: () => void;
+}) {
   const publication = person.getTrackPublication(
     share ? Track.Source.ScreenShare : Track.Source.Camera,
   );
@@ -87,6 +101,31 @@ function Tile({ person, share = false }: { person: Participant; share?: boolean 
         (person.isSpeaking && !share ? "ring-2 ring-primary" : "")
       }
     >
+      <div className="absolute top-2 right-2 z-10 flex gap-1">
+        {onMute && !share && !person.isLocal && person.isMicrophoneEnabled && (
+          <button
+            className="rounded-full bg-black/75 p-2 hover:bg-red-700"
+            aria-label={"Mute " + name}
+            title={"Mute " + name}
+            onClick={onMute}
+          >
+            <MicOff size={17} />
+          </button>
+        )}
+        <button
+          aria-label={
+            (pinned ? "Unpin " : "Pin ") +
+            (person.isLocal ? "your" : name) +
+            (share ? " screen" : " camera")
+          }
+          title={pinned ? "Unpin" : "Pin for me"}
+          aria-pressed={pinned}
+          className="rounded-full bg-black/75 p-2 hover:bg-black aria-pressed:bg-primary aria-pressed:text-black"
+          onClick={onPin}
+        >
+          {pinned ? <PinOff size={17} /> : <Pin size={17} />}
+        </button>
+      </div>
       {track && !publication.isMuted ? (
         <Media track={track} local={person.isLocal} share={share} />
       ) : (
@@ -191,6 +230,39 @@ export default function VideoCall({
     ? [room.localParticipant, ...room.remoteParticipants.values()]
     : [];
   const sharing = people.filter((p) => p.isScreenShareEnabled);
+  const [pin, setPin] = useState("");
+  const tiles = [
+    ...sharing.map((person) => ({ person, share: true, key: "screen-" + person.identity })),
+    ...people.map((person) => ({ person, share: false, key: "camera-" + person.identity })),
+  ];
+  const focus = tiles.find((tile) => tile.key === pin) ?? (sharing.length ? tiles[0] : undefined);
+  function renderTile(tile: (typeof tiles)[number]) {
+    return (
+      <Tile
+        key={tile.key}
+        person={tile.person}
+        share={tile.share}
+        pinned={tile.key === pin}
+        onPin={() => setPin(pin === tile.key ? "" : tile.key)}
+        onMute={
+          view.host
+            ? async () => {
+                setError("");
+                try {
+                  await requestRoom("mute", {
+                    id: view.id,
+                    target: tile.person.identity,
+                    mediaId: view.mediaId,
+                  });
+                } catch (err) {
+                  setError((err as Error).message);
+                }
+              }
+            : undefined
+        }
+      />
+    );
+  }
   const connected = room?.state === ConnectionState.Connected;
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenHint, setFullscreenHint] = useState("");
@@ -233,6 +305,43 @@ export default function VideoCall({
     setBusy(false);
     setError("");
   }
+  useEffect(() => {
+    if (!room) return;
+    // OS capture tools can intercept these keys before a browser receives them.
+    const cover = document.createElement("dialog");
+    cover.style.cssText =
+      "position:fixed;inset:0;margin:0;border:none;padding:0;max-width:none;max-height:none;width:100vw;height:100dvh;background:black";
+    document.body.append(cover);
+    let timer: ReturnType<typeof setTimeout>;
+    const block = (event: MouseEvent) => event.preventDefault();
+    function protect(event: KeyboardEvent) {
+      if (
+        event.key !== "PrintScreen" &&
+        event.code !== "PrintScreen" &&
+        !(
+          event.shiftKey &&
+          ((event.metaKey && event.code === "KeyS") || (event.ctrlKey && event.code === "KeyA"))
+        )
+      )
+        return;
+      event.preventDefault();
+      if (!cover.open) cover.showModal();
+      clearTimeout(timer);
+      timer = setTimeout(() => cover.close(), 1800);
+    }
+    document.addEventListener("contextmenu", block, true);
+    window.addEventListener("keydown", protect, true);
+    window.addEventListener("keyup", protect, true);
+    return () => {
+      clearTimeout(timer);
+      cover.remove();
+      document.removeEventListener("contextmenu", block, true);
+      window.removeEventListener("keydown", protect, true);
+      window.removeEventListener("keyup", protect, true);
+    };
+  }, [room]);
+  const waitingCount =
+    (view.host?.waiting.length ?? 0) + (view.host?.panel.filter((p) => p.held).length ?? 0);
   const settings = useRef<HTMLDialogElement>(null);
   function showSettings(people = false) {
     const dialog = settings.current;
@@ -240,7 +349,7 @@ export default function VideoCall({
     dialog.showModal();
     dialog.scrollTop = 0;
     if (people) {
-      const section = view.host?.waiting.length || view.locked ? "#room-people" : "#room-invites";
+      const section = waitingCount || view.locked ? "#room-people" : "#room-invites";
       dialog.querySelector(section)?.scrollIntoView({ block: "start" });
     }
   }
@@ -599,12 +708,12 @@ export default function VideoCall({
                 >
                   <Users size={16} />
                   People <span>{people.length}/6</span>
-                  {!!view.host.waiting.length && (
+                  {!!waitingCount && (
                     <span
                       className="rounded-full bg-primary px-2 py-1 text-primary-foreground"
                       role="status"
                     >
-                      {view.host.waiting.length} waiting
+                      {waitingCount} waiting
                     </span>
                   )}
                 </button>
@@ -636,34 +745,36 @@ export default function VideoCall({
             <div
               className={
                 "grid min-h-0 flex-1 gap-2 p-2 sm:gap-3 sm:p-4 " +
-                (sharing.length ? "grid-rows-[1fr_23%] lg:grid-cols-[1fr_22%] lg:grid-rows-1" : "")
+                (focus && tiles.length > 1
+                  ? "grid-rows-[minmax(0,1fr)_24%] lg:grid-cols-[minmax(0,1fr)_22%] lg:grid-rows-1"
+                  : "")
               }
             >
-              {sharing.length > 0 && (
-                <div className="grid min-h-0 min-w-0 auto-rows-fr gap-2">
-                  {sharing.map((p) => (
-                    <Tile key={p.identity} person={p} share />
-                  ))}
-                </div>
-              )}
-              <div
-                className={
-                  "grid min-h-0 min-w-0 auto-rows-fr gap-2 sm:gap-3 " +
-                  (sharing.length
-                    ? "grid-flow-col auto-cols-fr lg:grid-flow-row lg:grid-cols-1"
-                    : people.length > 4
+              {focus ? (
+                <>
+                  {renderTile(focus)}
+                  {tiles.length > 1 && (
+                    <div className="grid min-h-0 min-w-0 grid-flow-col auto-cols-[minmax(150px,1fr)] gap-2 overflow-auto p-1 lg:grid-flow-row lg:auto-rows-[minmax(140px,1fr)] lg:grid-cols-1">
+                      {tiles.filter((t) => t !== focus).map(renderTile)}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div
+                  className={
+                    "grid min-h-0 min-w-0 auto-rows-fr gap-2 sm:gap-3 " +
+                    (people.length > 4
                       ? "grid-cols-2 lg:grid-cols-3"
                       : people.length > 2
                         ? "grid-cols-2"
                         : people.length === 2
                           ? "landscape:grid-cols-2"
                           : "")
-                }
-              >
-                {people.map((p) => (
-                  <Tile key={p.identity} person={p} />
-                ))}
-              </div>
+                  }
+                >
+                  {tiles.map(renderTile)}
+                </div>
+              )}
             </div>
             {connected && candidate && <BrowserMonitoring room={room} seat={view.seat} />}
             <dialog

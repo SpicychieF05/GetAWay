@@ -6,7 +6,7 @@ import { getFirestore } from "firebase-admin/firestore";
 
 process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099";
 process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8181";
-const base = "http://127.0.0.1:3232/api/rooms";
+const base = "http://127.0.0.1:" + (process.env.GETAWAY_VIDEO_TEST_PORT || 3232) + "/api/rooms";
 const permissions = { camera: true, microphone: true, screen: false };
 const setup = {
   title: "Platform engineer",
@@ -59,7 +59,10 @@ test("authenticated scheduling, private lobby, concurrent admission and expiring
     a = await account("candidate"),
     b = await account("candidate"),
     panel = await account("recruiter");
-  assert.equal((await fetch(base, { method: "POST" })).status, 401);
+  assert.equal(
+    (await fetch(base, { method: "POST", body: JSON.stringify({ action: "list" }) })).status,
+    401,
+  );
   assert.equal((await api(await account("recruiter", false), "create", setup)).status, 401);
   assert.equal((await api(a, "create", setup)).status, 403);
   id = (await ok(host, "create", setup)).id;
@@ -70,8 +73,11 @@ test("authenticated scheduling, private lobby, concurrent admission and expiring
   assert.equal((await api(panel, "join", { token: first })).status, 403);
   await ok(host, "lock", { locked: true });
   assert.equal((await api(a, "join", { token: first })).status, 409);
+  const pin = (await view(host)).host.pin;
+  assert.match(pin, /^[A-Z0-9]{6}$/);
+  await ok(a, "join", { token: first, seat: "host", pin: pin.toLowerCase() });
+  assert.equal((await view(a)).pin, undefined);
   await ok(host, "lock", { locked: false });
-  await ok(a, "join", { token: first, seat: "host" });
   assert.equal((await view(a)).seat, "candidate");
   assert.equal((await api(a, "settings", { permissions })).status, 403);
   assert.equal((await api(b, "join", { token: first })).status, 410);
@@ -108,16 +114,18 @@ test("authenticated scheduling, private lobby, concurrent admission and expiring
   assert.equal((await api(active, "video", { sessionId, mediaId: "stale" })).status, 409);
   assert(sessionId);
   assert.equal((await view(waiting)).sessionId, null);
+  assert.equal((await api(active, "mute", { target: host.uid, mediaId })).status, 403);
+  assert.equal((await api(panel, "hold", { target: active.uid, mediaId, sessionId })).status, 403);
   await ok(host, "settings", { permissions: { ...permissions, screen: true } });
   assert.equal((await view(waiting)).permissions.screen, true);
-  await ok(host, "finish", { sessionId });
+  await ok(host, "remove", { target: active.uid });
   await ok(host, "admit", { target: waiting.uid });
   const second = await view(waiting);
   assert.notEqual(second.sessionId, sessionId);
   assert.notEqual(second.mediaId, mediaId);
-  assert.equal((await api(active, "video", { sessionId, mediaId })).status, 409);
+  assert.equal((await api(active, "video", { sessionId, mediaId })).status, 403);
   assert.equal((await api(host, "finish", { sessionId })).status, 409);
-  assert.equal((await view(active)).status, "finished");
+  assert.equal((await view(active)).status, "removed");
   await ok(host, "remove", { target: panel.uid });
   assert.equal((await view(panel)).seat, "panel");
   const rotated = await view(waiting);
@@ -145,7 +153,7 @@ test("authenticated scheduling, private lobby, concurrent admission and expiring
   const late = await invite();
   await ok(host, "end");
   assert.equal((await api(active, "join", { token: late })).status, 410);
-  assert.equal((await view(waiting)).status, "finished");
+  assert.equal((await view(waiting)).status, "ended");
   await db.doc("profiles/" + a.uid + "/interviews/" + id).update({ expiresAt: new Date(0) });
   assert.equal((await read(a.uid)).status, 403);
   assert.equal(await view(a), undefined);
@@ -155,5 +163,5 @@ test("authenticated scheduling, private lobby, concurrent admission and expiring
   await db.doc("rooms/" + id).update({ startedAt: Date.now() - 3600001 });
   assert.equal((await api(host, "invite", { seat: "candidate" })).status, 410);
   await ok(host, "create", setup);
-  assert.equal((await api(host, "create", setup)).status, 429);
+  await ok(host, "create", setup);
 });

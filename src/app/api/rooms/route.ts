@@ -1,5 +1,6 @@
 import { liveKitServer } from "@/lib/livekit/server";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { TrackSource } from "livekit-server-sdk";
+import { randomInt, createHash, randomBytes, randomUUID } from "node:crypto";
 import { caller, roomStore } from "./store";
 import {
   Timestamp,
@@ -33,8 +34,24 @@ type Room = RoomInfo &
     owner: string;
     sessionId: string | null;
     mediaId?: string | null;
+    pinFailures?: Record<string, { count: number; retryAt: number }>;
     issued: number;
   };
+function roomPin() {
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ",
+    digits = "23456789";
+  const pick = (alphabet: string) => alphabet[randomInt(alphabet.length)];
+  const chars = [
+    pick(letters),
+    pick(digits),
+    ...Array.from({ length: 4 }, () => pick(letters + digits)),
+  ];
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
 const day = 24 * hour;
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 class Problem extends Error {
@@ -119,6 +136,7 @@ export async function POST(request: Request) {
         title: room.title,
         company: room.company,
         scheduledAt: room.scheduledAt,
+        pinRequired: ticket.seat === "candidate" && room.locked,
         guestAllowed: ticket.seat === "candidate" && room.accountRequired === false,
       });
     }
@@ -175,6 +193,38 @@ export async function POST(request: Request) {
       };
       return response({ view });
     }
+    if (action === "mute") {
+      const room = (await getDoc(ref)).data() as Room | undefined;
+      check(room && room.owner === uid, "Only the host can mute others.", 403);
+      check(
+        room.mediaId && room.mediaId === body.mediaId && deadline(room) > Date.now(),
+        "Refresh the call.",
+        409,
+      );
+      const target = body.target;
+      check(
+        typeof target === "string" &&
+          (room.active?.uid === target || room.panel.some((p) => p.uid === target && !p.held)),
+        "Participant unavailable.",
+        409,
+      );
+      const video = liveKitServer();
+      check(
+        process.env.NEXT_PUBLIC_ACCOUNT_EMULATORS !== "true" ||
+          video.url.startsWith("ws://127.0.0.1:"),
+        "Local server required.",
+        503,
+      );
+      try {
+        const person = await video.rooms.getParticipant(room.mediaId, target);
+        const mic = person.tracks.find((t) => t.source === TrackSource.MICROPHONE);
+        if (mic && !mic.muted)
+          await video.rooms.mutePublishedTrack(room.mediaId, target, mic.sid, true);
+      } catch {
+        throw new Problem("Could not mute this participant. Check that they are connected.", 409);
+      }
+      return response({ id });
+    }
     if (action === "video") {
       const authorize = async () => {
         const room = (await getDoc(ref)).data() as Room | undefined;
@@ -188,7 +238,7 @@ export async function POST(request: Request) {
             ? "host"
             : room.active?.uid === uid && room.sessionId && room.sessionId === body.sessionId
               ? "candidate"
-              : room.panel.some((p) => p.uid === uid)
+              : room.panel.some((p) => p.uid === uid && !p.held)
                 ? "panel"
                 : null;
         check(seat, "You must be admitted before joining.", 403);
@@ -237,6 +287,7 @@ export async function POST(request: Request) {
       const now = Date.now();
       check(profile, "Finish your profile first.", 403);
       let room: Room;
+      let disconnect: string | null = null;
       let priorMedia: string | null = null;
       const outgoing: {
         person: Person;
@@ -295,7 +346,6 @@ export async function POST(request: Request) {
         );
         check(now < deadline(room), "This room has ended or expired.", 410);
         if (action === "invite" || joining || action === "join") {
-          check(!room.locked, "The room is locked.", 409);
           if (action === "invite") {
             check(
               body.seat === "candidate" || (body.seat === "panel" && room.panelEnabled),
@@ -331,6 +381,28 @@ export async function POST(request: Request) {
               "Sign in with a verified account for this invitation.",
               403,
             );
+          if (ticket.seat === "candidate" && room.locked) {
+            const failure = room.pinFailures?.[invite.id];
+            check(
+              !failure || now >= failure.retryAt,
+              "Too many PIN attempts. Wait a minute and try again.",
+              429,
+            );
+            if (
+              !room.pin ||
+              typeof body.pin !== "string" ||
+              body.pin.trim().toUpperCase() !== room.pin
+            ) {
+              const count = (failure?.count ?? 0) + 1;
+              tx.update(ref, {
+                ["pinFailures." + invite.id]: {
+                  count: count % 5,
+                  retryAt: count % 5 === 0 ? now + 60000 : 0,
+                },
+              });
+              return { invalidPin: true };
+            }
+          }
           const person: Person = {
             uid,
             name: profile.name,
@@ -382,6 +454,42 @@ export async function POST(request: Request) {
         } else if (action === "lock") {
           check(typeof body.locked === "boolean", "Invalid lock setting.");
           room.locked = body.locked;
+          room.pinFailures = {};
+          if (room.locked) room.pin = roomPin();
+          else delete room.pin;
+        } else if (action === "hold" || action === "resumePanel") {
+          check(
+            room.startedAt && room.mediaId && body.mediaId === room.mediaId,
+            "Refresh the room.",
+            409,
+          );
+          const member = room.panel.find((p) => p.uid === body.target);
+          if (action === "resumePanel") {
+            check(member?.held, "Interviewer unavailable.", 409);
+            delete member.held;
+          } else {
+            if (member) {
+              check(!member.held, "Already waiting.", 409);
+              member.held = true;
+            } else {
+              check(
+                room.active &&
+                  room.active.uid === body.target &&
+                  room.sessionId &&
+                  body.sessionId === room.sessionId,
+                "Candidate unavailable.",
+                409,
+              );
+              tx.update(doc(ref, "sessions", room.sessionId), {
+                endedAt: now,
+                expiresAt: Timestamp.fromMillis(now + 10 * day),
+              });
+              room.waiting.unshift(room.active);
+              room.active = null;
+              room.sessionId = null;
+            }
+            disconnect = body.target;
+          }
         } else if (action === "admit") {
           check(
             room.startedAt && !room.active,
@@ -400,9 +508,10 @@ export async function POST(request: Request) {
             endedAt: null,
             expiresAt: Timestamp.fromMillis(deadline(room) + 10 * day),
           });
-        } else if (["remove", "leave", "finish", "end"].includes(action)) {
+        } else if (["remove", "leave", "finish", "end", "cancel"].includes(action)) {
           const target = action === "leave" ? uid : body.target;
-          const end = action === "end" || action === "finish";
+          if (action === "cancel") check(!room.startedAt, "This room has already started.", 409);
+          const end = action === "cancel" || action === "end" || action === "finish";
           const active = room.active;
           if (action === "finish")
             check(
@@ -461,11 +570,12 @@ export async function POST(request: Request) {
           ...info,
           seat,
           status: room.endedAt ? "ended" : status,
-          sessionId: status === "active" || seat !== "candidate" ? sessionId : null,
-          mediaId: status === "active" || seat !== "candidate" ? (room.mediaId ?? null) : null,
+          sessionId: status !== "waiting" ? sessionId : null,
+          mediaId: status !== "waiting" ? (room.mediaId ?? null) : null,
         };
         if (seat === "host")
           view.host = {
+            ...(room.pin && !room.endedAt ? { pin: room.pin } : {}),
             waiting,
             panel,
             active,
@@ -478,10 +588,20 @@ export async function POST(request: Request) {
       tx.set(ref, room);
       publish(owner, "host", "joined");
       // Joining and leaving must not trigger a write to every waiting account.
-      const broadcast = ["start", "admit", "end", "finish", "settings", "lock"].includes(action);
+      const broadcast = [
+        "hold",
+        "resumePanel",
+        "cancel",
+        "start",
+        "admit",
+        "end",
+        "finish",
+        "settings",
+        "lock",
+      ].includes(action);
       for (const p of panel)
         if (broadcast || priorMedia !== room.mediaId || p.uid === uid)
-          publish(p.uid, "panel", "joined");
+          publish(p.uid, "panel", p.held ? "waiting" : "joined");
       for (const p of waiting)
         if (broadcast || p.uid === uid) publish(p.uid, "candidate", "waiting");
       if (active && (broadcast || priorMedia !== room.mediaId))
@@ -495,8 +615,32 @@ export async function POST(request: Request) {
             sessionId: null,
             expiresAt: Timestamp.fromMillis(now + 10 * day),
           });
-      return { id, close: priorMedia !== room.mediaId ? priorMedia : null };
+      return {
+        id,
+        disconnect,
+        media: room.mediaId,
+        close: priorMedia !== room.mediaId ? priorMedia : null,
+      };
     });
+    if ("invalidPin" in result)
+      return response({ error: "Enter the six-character room PIN from your host." }, 409);
+    if (result.disconnect && result.media) {
+      try {
+        const video = liveKitServer();
+        if (
+          process.env.NEXT_PUBLIC_ACCOUNT_EMULATORS !== "true" ||
+          video.url.startsWith("ws://127.0.0.1:")
+        )
+          await video.rooms.removeParticipant(result.media, result.disconnect);
+      } catch (err) {
+        if ((err as { status?: number }).status !== 404)
+          return response({
+            id,
+            warning:
+              "Moved to waiting, but media disconnect is unconfirmed. Pause the interview until they disconnect.",
+          });
+      }
+    }
     if ("close" in result && result.close) {
       try {
         const video = liveKitServer();
