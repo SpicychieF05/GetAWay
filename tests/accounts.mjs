@@ -27,7 +27,7 @@ test("verified owners can manage only their own fixed-role profile", async (t) =
     await closeAdmin(admin);
   });
   setLogLevel("silent");
-  async function client(verified) {
+  async function client(verified, service = false) {
     const app = initializeApp({ projectId, apiKey: "demo-key" }, crypto.randomUUID());
     t.after(() => deleteApp(app));
     const db = getFirestore(app),
@@ -39,6 +39,7 @@ test("verified owners can manage only their own fixed-role profile", async (t) =
       password = crypto.randomUUID();
     const { uid } = await adminAuth(admin).createUser({ email, password, emailVerified: verified });
     users.push(uid);
+    if (service) await adminAuth(admin).setCustomUserClaims(uid, { roomService: true });
     await signInWithEmailAndPassword(auth, email, password);
     return { uid, db };
   }
@@ -60,6 +61,18 @@ test("verified owners can manage only their own fixed-role profile", async (t) =
   await denied(setDoc(profile, { ...candidate, stage: "invalid" }));
   await denied(setDoc(profile, { ...candidate, companyType: "Software" }));
   await denied(setDoc(profile, { ...candidate, domain: " " }));
+  const draft = doc(unverified.db, "signupDrafts", unverified.uid);
+  await setDoc(draft, candidate);
+  await denied(getDoc(draft));
+  await denied(getDoc(doc(owner.db, "signupDrafts", unverified.uid)));
+  await denied(setDoc(draft, recruiter));
+  const service = await client(false, true);
+  await denied(getDoc(doc(service.db, "profiles", owner.uid)));
+  await denied(setDoc(doc(service.db, "profiles", owner.uid), candidate));
+  const room = doc(service.db, "rooms", owner.uid);
+  await setDoc(room, { id: owner.uid, owner: owner.uid });
+  await denied(updateDoc(room, { owner: other.uid }));
+  await denied(deleteDoc(room));
   await setDoc(profile, recruiter);
   await updateDoc(profile, { company: "New name" });
   assert.equal((await getDoc(profile)).data().company, "New name");

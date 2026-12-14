@@ -28,10 +28,51 @@ service cloud.firestore {
       allow update: if verifiedOwner(uid) && validProfile(request.resource.data)
         && request.resource.data.role == resource.data.role;
     }
-    // Server-written, per-user room state. No collection listing or client writes.
+
+    // Keep the initial form private until a verified owner promotes it.
+    match /signupDrafts/{uid} {
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && request.auth.token.email_verified == false && validProfile(request.resource.data);
+      allow get, delete: if verifiedOwner(uid);
+    }
+
+    // Only the backend identity has this Admin-issued claim. No profile access.
+    function roomsBackend() {
+      return request.auth != null && request.auth.token.get('roomService', false) == true
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
     match /profiles/{uid}/interviews/{roomId} {
       allow get: if verifiedOwner(uid) && request.time < resource.data.expiresAt;
+      allow list: if roomsBackend() && request.query.limit <= 100;
+      allow create, update: if roomsBackend() && request.resource.data.id == roomId
+        && request.resource.data.seat in ['host','candidate','panel']
+        && request.resource.data.expiresAt is timestamp;
     }
-    // No client grants for verification challenges, signaling or interview records.
+    match /roomLimits/{uid} {
+      allow get: if roomsBackend();
+      allow create, update: if roomsBackend() && request.resource.data.bucket is int
+        && request.resource.data.count in [1,2,3];
+    }
+    match /rooms/{roomId} {
+      allow get: if roomsBackend();
+      allow create: if roomsBackend() && request.resource.data.id == roomId
+        && request.resource.data.owner is string;
+      allow update: if roomsBackend() && request.resource.data.id == roomId
+        && request.resource.data.owner == resource.data.owner;
+      match /invites/{ticket} {
+        allow get: if roomsBackend();
+        allow create: if roomsBackend() && request.resource.data.seat in ['candidate','panel']
+          && request.resource.data.expiresAt is int;
+        allow update: if roomsBackend() && request.resource.data.expiresAt == 0
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['expiresAt']);
+      }
+      match /sessions/{sessionId} {
+        allow create: if roomsBackend() && request.resource.data.candidate is string
+          && request.resource.data.expiresAt is timestamp;
+        allow update: if roomsBackend() && request.resource.data.endedAt is int
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['endedAt','expiresAt']);
+      }
+    }
   }
 }

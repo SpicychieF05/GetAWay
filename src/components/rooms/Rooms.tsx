@@ -40,7 +40,10 @@ export function Requirements({
     <fieldset className="space-y-3">
       <legend className="font-medium">Required for every candidate</legend>
       {Object.entries(requirements).map(([key, label]) => (
-        <label key={key} className="flex items-center gap-3">
+        <label
+          key={key}
+          className="flex items-center gap-3 rounded-xl border p-3 has-checked:border-primary/40 has-checked:bg-primary/10"
+        >
           <input
             className="size-4 accent-primary"
             type="checkbox"
@@ -67,7 +70,7 @@ export function NewRoom() {
         description="Invite candidates one at a time or build a waiting list."
       />
       <form
-        className="panel max-w-2xl divide-y"
+        className="grid gap-5 xl:grid-cols-[1.15fr_1fr]"
         onSubmit={async (e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
@@ -87,11 +90,11 @@ export function NewRoom() {
           }
         }}
       >
-        <div className="space-y-5 p-6">
+        <div className="panel space-y-5 p-6 xl:row-span-2">
           <svg
             aria-hidden="true"
             viewBox="0 0 320 110"
-            className="mx-auto h-24 w-full"
+            className="mx-auto h-32 w-full rounded-2xl bg-[#cbbfff] py-3"
             fill="none"
             stroke="#101917"
             strokeWidth="3"
@@ -159,10 +162,10 @@ export function NewRoom() {
             Allow up to four additional interviewers
           </label>
         </div>
-        <div className="p-6">
+        <div className="panel p-6">
           <Requirements value={permissions} change={setPermissions} />
         </div>
-        <div className="space-y-3 p-6">
+        <div className="panel space-y-3 p-6">
           <p className="description">
             Up to 10 waiting candidates. The 60-minute limit starts when you start the room.
           </p>

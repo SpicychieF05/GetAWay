@@ -28,14 +28,33 @@ const Context = createContext<Account | null>(null);
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-7 px-5 py-10">
-      <Link href="/">
-        <Brand />
-      </Link>
-      <section className="panel space-y-5 p-6 sm:p-8">
-        <h1 className="page-title">{title}</h1>
-        {children}
-      </section>
+    <main className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-7 px-5 py-7 sm:px-10">
+      <header className="flex items-center justify-between">
+        <Link href="/">
+          <Brand />
+        </Link>
+        <Link className="text-muted-foreground hover:text-primary" href="/">
+          Back to home
+        </Link>
+      </header>
+      <div className="my-auto grid gap-7 lg:grid-cols-[.85fr_1fr] lg:items-center lg:gap-14">
+        <aside className="flex items-center justify-center gap-4 rounded-[2rem] bg-[#cbbfff] p-4 text-[#201a32] lg:min-h-[60dvh] lg:flex-col lg:p-9 lg:text-center">
+          <div className="w-24 shrink-0 lg:w-full">
+            <AccountArt signup />
+          </div>
+          <p className="max-w-xs text-xl font-semibold leading-tight tracking-tight lg:text-4xl">
+            One profile for every interview.
+          </p>
+        </aside>
+        <section className="min-w-0 space-y-5 py-4 [&>button]:rounded-full">
+          <p className="flex items-center gap-2 text-sm font-medium text-primary">
+            <span className="size-2 rounded-full bg-primary" />
+            GetAWay account
+          </p>
+          <h1 className="text-4xl font-semibold tracking-[-.05em] sm:text-5xl">{title}</h1>
+          {children}
+        </section>
+      </div>
     </main>
   );
 }
@@ -396,15 +415,18 @@ function Login({ signup }: { signup: boolean }) {
                     );
                     return;
                   }
-                  const { auth } = accounts()!;
+                  const { auth, db } = accounts()!;
                   if (signingUp && role) {
                     const draft = readProfile(data, role);
                     const { user } = await createUserWithEmailAndPassword(auth, email, password);
                     try {
                       sessionStorage.setItem("signup:" + user.uid, JSON.stringify(draft));
                     } catch {
-                      // The verified account can finish setup manually.
+                      // Storage may be blocked. The remote draft works on any device.
                     }
+                    await setDoc(doc(db, "signupDrafts", user.uid), draft).catch(() => {
+                      /* The same-tab copy can still be promoted. */
+                    });
                   } else {
                     if (isDemo && password === demoCandidate?.password) {
                       await prepareDemoCandidate();
@@ -605,7 +627,45 @@ function CodeVerification({ user }: { user: User }) {
   );
 }
 
-export function ProfileForm({ profile, save }: Pick<Account, "save"> & { profile?: Profile }) {
+export function ProfileSettings({ user, profile, save }: Account) {
+  const business = profile.role === "recruiter";
+  return (
+    <section className="grid items-stretch gap-5 lg:grid-cols-[.8fr_1.2fr]">
+      <div
+        className={
+          "flex min-w-0 items-center gap-4 rounded-3xl p-5 text-[#17221f] lg:flex-col lg:justify-center lg:p-7 lg:text-center " +
+          (business ? "bg-[#84e6c8]" : "bg-[#cbbfff]")
+        }
+      >
+        <div className="w-20 shrink-0 lg:w-full lg:max-w-60">
+          <AccountArt signup={!business} />
+        </div>
+        <div className="min-w-0 space-y-2">
+          <span className="inline-flex items-center gap-2 rounded-full border border-black/25 px-3 py-1 text-xs font-semibold">
+            {business ? <Building2 size={15} /> : <GraduationCap size={15} />}
+            {business ? "Business" : "Candidate"}
+          </span>
+          <h3 className="break-words text-2xl font-semibold tracking-tight">{profile.name}</h3>
+          <p className="break-all text-sm">{user.email}</p>
+        </div>
+      </div>
+      <div className="min-w-0 space-y-5 rounded-3xl border bg-background/60 p-5 sm:p-7">
+        <div>
+          <h2 className="text-2xl font-medium tracking-tight">
+            {business ? "Company profile" : "Personal details"}
+          </h2>
+          <p className="description">
+            {business
+              ? "Candidates see your company name on new interviews."
+              : "Your name appears in the lobby. Choose a domain for relevant certificate suggestions."}
+          </p>
+        </div>
+        <ProfileForm profile={profile} save={save} />
+      </div>
+    </section>
+  );
+}
+function ProfileForm({ profile, save }: Pick<Account, "save"> & { profile?: Profile }) {
   const [role, setRole] = useState(profile?.role);
   const [status, setStatus] = useState(""),
     [pending, setPending] = useState(false);
@@ -620,18 +680,35 @@ export function ProfileForm({ profile, save }: Pick<Account, "save"> & { profile
           await save(readProfile(new FormData(e.currentTarget), role));
           setStatus("Profile saved");
         } catch {
-          setStatus("Could not save your profile. Check your connection and try again.");
+          setStatus("We could not save these changes. Check the fields and try again.");
         } finally {
           setPending(false);
         }
       }}
     >
-      {!profile && <RolePicker role={role} choose={setRole} />}
-      {role && <ProfileFields role={role} profile={profile} />}
-      <Button disabled={pending} type="submit">
-        {profile ? "Save profile" : "Finish setup"}
+      {!profile && (
+        <>
+          <p className="description">
+            Choose a permanent account type. Your details will follow you across devices.
+          </p>
+          <RolePicker role={role} choose={setRole} />
+        </>
+      )}
+      {role && (
+        <div className="grid gap-4 sm:grid-cols-2 [&>label]:min-w-0 [&>label:first-child]:sm:col-span-2">
+          <ProfileFields key={role} role={role} profile={profile} />
+        </div>
+      )}
+      <Button
+        className="h-12 w-full rounded-full text-base"
+        disabled={pending || !role}
+        type="submit"
+      >
+        {pending ? "Saving..." : profile ? "Save profile" : "Finish setup"}
       </Button>
-      <p role="status">{status}</p>
+      <p className={status === "Profile saved" ? "text-primary" : "text-orange-300"} role="status">
+        {status}
+      </p>
     </form>
   );
 }
@@ -653,12 +730,16 @@ export function AccountGate({ children }: { children: ReactNode }) {
         setSession(null);
         return;
       }
-      if (!user.emailVerified) {
-        setSession({ user });
-        return;
-      }
       setSession("loading");
       try {
+        await user.reload();
+        if (current !== version) return;
+        if (!user.emailVerified) {
+          setSession({ user });
+          return;
+        }
+        const claims = await user.getIdTokenResult();
+        if (!claims.claims.email_verified) await user.getIdToken(true);
         const ref = doc(db, "profiles", user.uid);
         const key = "signup:" + user.uid;
         let draft: Profile | undefined;
@@ -668,20 +749,43 @@ export function AccountGate({ children }: { children: ReactNode }) {
           // Fall back to manual setup if no usable draft is available.
         }
         let profile = (await getDocFromServer(ref)).data() as Profile | undefined;
-        if (!profile && draft && current === version) {
-          const next = draft;
+        if (!profile && current === version) {
+          const pending = doc(db, "signupDrafts", user.uid);
           profile = await runTransaction(db, async (tx) => {
             const existing = await tx.get(ref);
             if (existing.exists()) return existing.data() as Profile;
+            const saved = await tx.get(pending);
+            const next = (saved.data() as Profile | undefined) ?? draft;
+            if (!next) return undefined;
             tx.set(ref, next);
+            if (saved.exists()) tx.delete(pending);
             return next;
           });
         }
-        if (draft && profile) sessionStorage.removeItem(key);
+        if (draft && profile) {
+          try {
+            sessionStorage.removeItem(key);
+          } catch {
+            /* Optional cache only. */
+          }
+        }
         if (current !== version) return;
         setSession({ user, profile });
-      } catch {
-        if (current === version) setSession("error");
+      } catch (error) {
+        if (current !== version) return;
+        if (
+          error instanceof FirebaseError &&
+          [
+            "auth/user-not-found",
+            "auth/user-token-expired",
+            "auth/user-disabled",
+            "auth/invalid-user-token",
+          ].includes(error.code)
+        ) {
+          await signOut(auth);
+          return;
+        }
+        setSession("error");
       }
     });
     return () => {
@@ -692,9 +796,12 @@ export function AccountGate({ children }: { children: ReactNode }) {
   if (path === "/") return children;
   if (session === "loading")
     return (
-      <Screen title="GetAWay">
-        <p role="status">Opening your account…</p>
-      </Screen>
+      <main className="grid min-h-dvh place-content-center gap-4">
+        <Brand />
+        <p role="status" className="text-muted-foreground">
+          Opening your account...
+        </p>
+      </main>
     );
   if (session === "missing")
     return (

@@ -1,8 +1,18 @@
 import { liveKitServer } from "@/lib/livekit/server";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { getApps, initializeApp, cert } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { caller } from "./store";
+import {
+  Timestamp,
+  doc,
+  collection,
+  query,
+  where,
+  orderBy,
+  limit,
+  getDocs,
+  getDoc,
+  runTransaction,
+} from "firebase/firestore/lite";
 import {
   deadline,
   hour,
@@ -12,7 +22,6 @@ import {
   type HostDetails,
   type Person,
 } from "@/lib/rooms";
-import type { Profile } from "@/lib/firebase/accounts";
 
 type Room = RoomInfo &
   HostDetails & {
@@ -52,31 +61,6 @@ function permissions(value: Partial<Permissions> | null): Permissions {
   );
   return { camera: value.camera, microphone: value.microphone, screen: value.screen };
 }
-function services() {
-  const local =
-    process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ACCOUNT_EMULATORS === "true";
-  const projectId = local ? "demo-getaway" : process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-  const {
-    FIRESTORE_EMULATOR_HOST: db,
-    FIREBASE_AUTH_EMULATOR_HOST: auth,
-    FIREBASE_SERVICE_ACCOUNT: credentials,
-  } = process.env;
-  check(
-    projectId && (local ? db === "127.0.0.1:8181" && auth === "127.0.0.1:9099" : !db && !auth),
-    "Check the Firebase server settings.",
-    503,
-  );
-  const app =
-    getApps().find((a) => a.name === "rooms") ??
-    initializeApp(
-      {
-        projectId,
-        ...(!local && credentials ? { credential: cert(JSON.parse(credentials)) } : {}),
-      },
-      "rooms",
-    );
-  return { auth: getAuth(app), db: getFirestore(app) };
-}
 function response(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
@@ -84,32 +68,30 @@ export async function POST(request: Request) {
   try {
     const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
     check(bearer, "Sign in to continue.", 401);
-    const { auth, db } = services();
-    const user = await auth.verifyIdToken(bearer, true).catch(() => null);
-    check(
-      user?.email_verified && user.firebase.sign_in_provider === "password",
-      "Sign in with a verified email.",
-      401,
-    );
-    const uid = user.uid;
+    const user = await caller(bearer);
+    check(user, "Sign in with a verified email.", 401);
+    const { uid, db, profile } = user;
     const body = await request.json().catch(() => null);
     check(typeof body?.action === "string", "Invalid action.");
     const { action } = body;
-    const views = (id: string) => db.collection("profiles").doc(id).collection("interviews");
+    const views = (id: string) => collection(db, "profiles", id, "interviews");
     if (action === "list") {
-      const docs = await views(uid)
-        .where("expiresAt", ">", Timestamp.now())
-        .orderBy("expiresAt", "desc")
-        .limit(100)
-        .get();
+      const docs = await getDocs(
+        query(
+          views(uid),
+          where("expiresAt", ">", Timestamp.now()),
+          orderBy("expiresAt", "desc"),
+          limit(100),
+        ),
+      );
       return response({ rooms: docs.docs.map((d) => d.data()) });
     }
     const id = action === "create" ? randomUUID() : body.id;
     check(typeof id === "string" && /^[0-9a-f-]{36}$/.test(id), "Invalid room link.");
-    const ref = db.collection("rooms").doc(id);
+    const ref = doc(db, "rooms", id);
     if (action === "video") {
       const authorize = async () => {
-        const room = (await ref.get()).data() as Room | undefined;
+        const room = (await getDoc(ref)).data() as Room | undefined;
         check(
           room?.active &&
             room.startedAt &&
@@ -136,8 +118,6 @@ export async function POST(request: Request) {
         return { seat, mediaId: room.mediaId, until: deadline(room) };
       };
       const { seat, mediaId } = await authorize();
-      const profile = (await db.collection("profiles").doc(uid).get()).data() as
-        Profile | undefined;
       check(
         profile?.role === (seat === "candidate" ? "candidate" : "recruiter"),
         "Check your account role.",
@@ -166,10 +146,8 @@ export async function POST(request: Request) {
       );
       return response({ url: video.url, token });
     }
-    const result = await db.runTransaction(async (tx) => {
+    const result = await runTransaction(db, async (tx) => {
       const now = Date.now();
-      const profile = (await tx.get(db.collection("profiles").doc(uid))).data() as
-        Profile | undefined;
       check(profile, "Finish your profile first.", 403);
       let room: Room;
       let priorMedia: string | null = null;
@@ -189,7 +167,7 @@ export async function POST(request: Request) {
             scheduledAt <= now + 90 * day,
           "Choose a time within the next 90 days.",
         );
-        const quota = db.collection("roomLimits").doc(uid);
+        const quota = doc(db, "roomLimits", uid);
         const bucket = Math.floor(now / day);
         const previous = (await tx.get(quota)).data();
         const count = previous?.bucket === bucket ? previous.count : 0;
@@ -232,7 +210,7 @@ export async function POST(request: Request) {
             );
             check(room.issued < 100, "Invitation limit reached.", 429);
             const token = randomBytes(32).toString("hex");
-            tx.create(ref.collection("invites").doc(digest(token)), {
+            tx.set(doc(ref, "invites", digest(token)), {
               seat: body.seat,
               expiresAt: deadline(room),
             });
@@ -243,7 +221,7 @@ export async function POST(request: Request) {
             typeof body.token === "string" && /^[a-f0-9]{64}$/.test(body.token),
             "Invalid invitation.",
           );
-          const invite = ref.collection("invites").doc(digest(body.token));
+          const invite = doc(ref, "invites", digest(body.token));
           const ticket = (await tx.get(invite)).data();
           check(ticket && ticket.expiresAt > now, "Invitation already used or expired.", 410);
           check(
@@ -268,7 +246,7 @@ export async function POST(request: Request) {
             check(room.waiting.length < 10, "Waiting room full. Try again later.", 409);
             room.waiting.push(person);
           }
-          tx.delete(invite);
+          tx.update(invite, { expiresAt: 0 });
         } else if (action === "start") {
           check(!room.startedAt, "Already started.", 409);
           if (now < room.scheduledAt) {
@@ -293,7 +271,7 @@ export async function POST(request: Request) {
           room.active = next;
           room.sessionId = randomUUID();
           room.mediaId = randomUUID();
-          tx.create(ref.collection("sessions").doc(room.sessionId), {
+          tx.set(doc(ref, "sessions", room.sessionId), {
             candidate: next.uid,
             startedAt: now,
             endedAt: null,
@@ -310,7 +288,7 @@ export async function POST(request: Request) {
               409,
             );
           if (active && (end || action === "finish" || active.uid === target)) {
-            tx.update(ref.collection("sessions").doc(room.sessionId!), {
+            tx.update(doc(ref, "sessions", room.sessionId!), {
               endedAt: now,
               expiresAt: Timestamp.fromMillis(now + 10 * day),
             });
@@ -365,7 +343,7 @@ export async function POST(request: Request) {
           mediaId: status === "active" || seat !== "candidate" ? (room.mediaId ?? null) : null,
         };
         if (seat === "host") view.host = { waiting, panel, active, earlyNote, completed };
-        tx.set(views(userId).doc(id), { ...view, expiresAt });
+        tx.set(doc(views(userId), id), { ...view, expiresAt });
       };
       tx.set(ref, room);
       publish(owner, "host", "joined");
@@ -379,7 +357,7 @@ export async function POST(request: Request) {
       if (active && (broadcast || priorMedia !== room.mediaId))
         publish(active.uid, "candidate", "active");
       for (const { person, status, seat } of outgoing)
-        tx.set(views(person.uid).doc(id), {
+        tx.set(doc(views(person.uid), id), {
           ...info,
           seat,
           status,
@@ -407,6 +385,7 @@ export async function POST(request: Request) {
     return response("token" in result ? { token: result.token } : { id });
   } catch (e) {
     if (e instanceof Problem) return response({ error: e.message }, e.status);
+    console.error("Room service error", (e as { code?: string }).code ?? "unavailable");
     return response(
       { error: "Room service unavailable. Check the server configuration or retry." },
       503,

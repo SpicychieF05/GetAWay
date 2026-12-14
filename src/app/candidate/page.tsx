@@ -5,7 +5,7 @@ import { useRef } from "react";
 import { ArrowUpRight, Award, BookOpen, Gamepad2, Settings2, X } from "lucide-react";
 import { Rooms } from "@/components/rooms/Rooms";
 import { Brand } from "@/components/Brand";
-import { Logout, ProfileForm, useAccount } from "@/components/account/AccountGate";
+import { Logout, ProfileSettings, useAccount } from "@/components/account/AccountGate";
 
 const guides = [
   [
@@ -71,18 +71,22 @@ export default function Candidate() {
       <dialog
         ref={settings}
         aria-labelledby="settings-title"
-        className="m-auto w-[92%] max-w-md space-y-5 rounded-3xl border bg-card p-7 text-foreground backdrop:bg-black/70"
+        className="m-auto w-[92%] max-w-4xl max-h-[90dvh] overflow-y-auto space-y-5 rounded-3xl border bg-card p-4 sm:p-7 text-foreground backdrop:bg-black/70"
       >
         <div className="flex items-center justify-between">
           <h2 id="settings-title" className="section-title">
             Candidate settings
           </h2>
-          <button onClick={() => settings.current?.close()} aria-label="Close settings">
+          <button
+            className="rounded-full border p-2 hover:bg-primary/10"
+            onClick={() => settings.current?.close()}
+            aria-label="Close settings"
+          >
             <X />
           </button>
         </div>
-        <p className="description break-all">{account.user.email}</p>
-        <ProfileForm {...account} />
+
+        <ProfileSettings {...account} />
       </dialog>
       <section className="relative isolate overflow-hidden rounded-[2rem] bg-[#cbbfff] p-7 text-[#201a32] sm:p-10">
         <div className="relative z-10 sm:w-2/3">

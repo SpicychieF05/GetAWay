@@ -29,7 +29,9 @@ The dashboard checks provide navigation. Firestore enforces verified owner acces
 
 For a cloud environment remove all emulator variables. Enable Firebase email/password authentication and create Firestore. Review and publish `firestore.rules` in the intended project before creating profiles. Configure the four public web values shown in .env.example and add the deployed host under Authentication > Settings > Authorized domains. Rebuild after changes. Firebase handles verification and password resets without SMTP, Analytics, Cloud Storage or Admin credentials.
 
-The room API requires server credentials in addition to the public web configuration. Use Firebase Admin application default credentials or a private FIREBASE_SERVICE_ACCOUNT environment variable containing single-line JSON for the same project. Never expose it through a NEXT_PUBLIC_ variable. Publish the current rules including the private interview view before testing in the cloud. No Admin keys are needed for emulator tests.
+The room API uses a dedicated Firebase Authentication email/password user. Create it with a random password and an unverified, non-deliverable email address. From a trusted Admin environment assign only the custom claim `{roomService:true}` using setCustomUserClaims. Store its JSON object with email and password keys in the sensitive server variable ROOM_SERVICE_LOGIN. Never commit that value or use a NEXT_PUBLIC_ prefix. Keep this account when clearing test users. No IAM role or service-account key is needed. The server reads profiles using the caller token and uses the dedicated identity only for interview records. The emulator creates its own temporary identity.
+
+Signup stores a private draft under signupDrafts/{uid}. A verified owner can promote it into a permanent profile from any device. Deleting and recreating an Auth account creates a different UID and does not restore the previous profile.
 
 ### Optional six-digit codes
 
