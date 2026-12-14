@@ -10,7 +10,14 @@ import { useAccount, Logout } from "@/components/account/AccountGate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { accounts } from "@/lib/firebase/accounts";
-import { deadline, hour, requirements, type RoomView, type Permissions } from "@/lib/rooms";
+import {
+  deadline,
+  durationMs,
+  minute,
+  requirements,
+  type RoomView,
+  type Permissions,
+} from "@/lib/rooms";
 import { InvitationBanner } from "./InvitationBanner";
 import { AccountRequirement } from "./AccountRequirement";
 import { requestRoom, Requirements } from "./Rooms";
@@ -30,7 +37,7 @@ function calendar(r: RoomView) {
     "UID:" + r.id + "@getaway",
     "DTSTAMP:" + stamp(r.createdAt),
     "DTSTART:" + stamp(r.scheduledAt),
-    "DTEND:" + stamp(r.scheduledAt + hour),
+    "DTEND:" + stamp(r.scheduledAt + durationMs(r)),
     "SUMMARY:" + title,
     "END:VEVENT",
     "END:VCALENDAR",
@@ -179,6 +186,13 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
   }
   const host = room?.host;
   const ended = room && (!!room.endedAt || now >= deadline(room));
+  const left = room?.startedAt ? deadline(room) - now : Infinity;
+  const warning =
+    left > 0 && left <= minute
+      ? "Final minute. The room will close automatically."
+      : left > 4 * minute + 45000 && left <= 5 * minute
+        ? "5 minutes left in this room."
+        : "";
   const early = room && now < room.scheduledAt;
   const terminal = room && ["finished", "removed"].includes(room.status);
   const controls = !!host && !ended;
@@ -195,6 +209,7 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
           Intl.DateTimeFormat().resolvedOptions().timeZone +
           ")",
         "",
+        "Room duration: " + Math.ceil(durationMs(room) / minute) + " min",
         "Join with this private, single-use link:",
         link,
       ].join("\n")
@@ -557,7 +572,7 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
           <div className="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-[#84e6c8] p-6 text-[#17221f] [&_.description]:text-[#24453b] sm:p-8">
             <div className="min-w-0">
               <p className="mb-2 break-words text-sm font-semibold">
-                {room.company} · {room.seat}
+                {room.company} · {room.seat} · {Math.ceil(durationMs(room) / minute)} min
               </p>
               <h1 className="page-title break-words">{room.title}</h1>
               <p className="description">
@@ -588,6 +603,14 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
             </p>
           ) : (
             <>
+              {warning && (
+                <p
+                  role="status"
+                  className="rounded-xl bg-amber-300/10 p-3 text-center text-amber-300"
+                >
+                  {warning}
+                </p>
+              )}
               {room.mediaId ? (
                 <VideoCall
                   key={room.mediaId}
@@ -595,6 +618,7 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
                   guestKey={guestKey}
                   onEnd={endSession}
                   ending={busy}
+                  warning={warning}
                   remaining={countdown(deadline(room) - now)}
                   message={error}
                 >

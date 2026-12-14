@@ -7,7 +7,18 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader, RoomIntro, roomDate } from "@/components/recruiter/Workspace";
 import { accounts } from "@/lib/firebase/accounts";
-import { deadline, requirements, type Permissions, type RoomView } from "@/lib/rooms";
+import {
+  durations,
+  dailyLimit,
+  minute,
+  settle,
+  durationMs,
+  type Usage,
+  deadline,
+  requirements,
+  type Permissions,
+  type RoomView,
+} from "@/lib/rooms";
 import { AccountRequirement, useAccountDefault } from "./AccountRequirement";
 import dynamic from "next/dynamic";
 const SessionsChart = dynamic(
@@ -44,6 +55,7 @@ export async function requestRoom(
     guestKey: string;
     view?: RoomView;
     terminal?: string;
+    usage?: Usage;
     rooms: RoomView[];
     id: string;
     token: string;
@@ -101,6 +113,7 @@ export function NewRoom() {
           setError("");
           try {
             const { id } = await requestRoom("create", {
+              durationMinutes: Number(data.get("duration")),
               title: data.get("title"),
               scheduledAt: later ? new Date(String(data.get("date"))).getTime() : null,
               permissions,
@@ -181,6 +194,30 @@ export function NewRoom() {
               <Input type="datetime-local" name="date" required />
             </label>
           )}
+          <fieldset>
+            <legend className="mb-3 font-medium">Room duration in minutes</legend>
+            <div className="grid grid-cols-5 gap-2">
+              {durations.map((minutes) => (
+                <label
+                  key={minutes}
+                  className="cursor-pointer rounded-xl border py-3 text-center font-semibold has-focus-visible:ring-2 has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground hover:border-primary"
+                >
+                  <input
+                    type="radio"
+                    name="duration"
+                    className="sr-only"
+                    value={minutes}
+                    defaultChecked={minutes === 15}
+                  />
+                  {minutes}
+                </label>
+              ))}
+            </div>
+            <p className="description mt-3">
+              Time starts when you start the room, even if you’re waiting for candidates. End early
+              to save time. The room will close sooner if you reach your daily allowance.
+            </p>
+          </fieldset>
           <label className="flex items-center gap-3">
             <input className="size-4 accent-primary" name="panel" type="checkbox" />
             Allow up to four additional interviewers
@@ -191,9 +228,7 @@ export function NewRoom() {
           <Requirements value={permissions} change={setPermissions} />
         </div>
         <div className="panel space-y-3 p-6">
-          <p className="description">
-            Up to 10 waiting candidates. The 60-minute limit starts when you start the room.
-          </p>
+          <p className="description">Up to 10 waiting candidates.</p>
           {error && <p role="alert">{error}</p>}
           <Button type="submit" disabled={pending}>
             {pending ? "Creating…" : later ? "Schedule interview" : "Create room"}
@@ -204,6 +239,7 @@ export function NewRoom() {
   );
 }
 export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | "analytics" }) {
+  const [budget, setBudget] = useState<{ usage: Usage; offset: number }>();
   const [list, setList] = useState<RoomView[]>(),
     [error, setError] = useState("");
   useEffect(() => {
@@ -211,9 +247,10 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
     const refresh = async () => {
       const request = ++revision;
       try {
-        const { rooms } = await requestRoom("list");
+        const { rooms, usage } = await requestRoom("list");
         if (request !== revision) return;
         setError("");
+        if (usage) setBudget({ usage, offset: usage.updatedAt - Date.now() });
         setList(rooms.sort((a, b) => b.createdAt - a.createdAt));
       } catch (error) {
         if (request === revision) setError((error as Error).message);
@@ -238,6 +275,7 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
       clearTimeout(first);
     };
   }, []);
+  const used = budget ? settle(budget.usage, now + budget.offset).usedMs : 0;
   const visibleRooms = candidate
     ? list
         ?.filter((room) => {
@@ -295,6 +333,27 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
         </div>
       ) : (
         <>
+          {mode === "overview" && budget && (
+            <section className="panel space-y-3 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 font-semibold">
+                  <Clock3 className="size-5 text-primary" /> Daily interview time
+                </h2>
+                <strong className="text-primary tabular-nums">
+                  {((dailyLimit - used) / minute).toFixed(1)} min left
+                </strong>
+              </div>
+              <progress
+                aria-label="Interview time used today"
+                className="block h-2 w-full overflow-hidden rounded-full accent-primary [&::-webkit-progress-bar]:bg-white/10 [&::-webkit-progress-value]:bg-primary"
+                max={dailyLimit}
+                value={used}
+              />
+              <p className="description">
+                {(used / minute).toFixed(1)} of 180 min used · Resets at 05:30 IST
+              </p>
+            </section>
+          )}
           {mode === "overview" && (
             <dl className="panel grid grid-cols-3 divide-x py-5">
               {[
@@ -336,7 +395,8 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
                   <div className="min-w-0">
                     <h3 className="font-medium break-words">{r.title}</h3>
                     <p className="description break-words">
-                      {r.company} · {roomDate(r.scheduledAt)} · {r.seat}
+                      {r.company} · {roomDate(r.scheduledAt)} · {Math.ceil(durationMs(r) / minute)}{" "}
+                      min · {r.seat}
                     </p>
                   </div>
                   <div className="flex items-center gap-4">

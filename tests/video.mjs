@@ -99,7 +99,19 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await access.waitFor();
     assert(await access.isChecked());
     await host.getByLabel("Interview title").fill("Guest interview");
+    assert(await host.getByRole("radio", { name: "15", exact: true }).isChecked());
+    await host.getByText("25", { exact: true }).click();
+    const creating = host.waitForRequest(
+      (req) => req.url() === base + "/api/rooms" && req.postDataJSON()?.action === "create",
+    );
     await btn(host, "Create room").click();
+    const createRequest = await creating;
+    const hostAction = async (data) =>
+      host.request.post(base + "/api/rooms", {
+        headers: { authorization: await createRequest.headerValue("authorization") },
+        data,
+      });
+
     await btn(host, "Invite candidate").click();
     const guestLink = await host.getByLabel("Single-use link").inputValue();
     const url = new URL(guestLink);
@@ -110,6 +122,24 @@ const app = initializeApp({ projectId: "demo-getaway" }),
       action: "guestJoin",
     };
     const endpoint = base + "/api/rooms";
+    for (const durationMinutes of [10, 20, 30]) {
+      assert.ok(
+        (
+          await hostAction({
+            ...createRequest.postDataJSON(),
+            title: "Extra " + durationMinutes,
+            durationMinutes,
+          })
+        ).ok(),
+      );
+    }
+    assert.equal(
+      (await hostAction({ ...createRequest.postDataJSON(), durationMinutes: 60 })).status(),
+      400,
+    );
+    const beforeList = await (await hostAction({ action: "list" })).json();
+    assert.equal(beforeList.usage.usedMs, 0);
+    assert.equal(beforeList.rooms.find((r) => r.id === details.id).durationMinutes, 25);
     const redeem = () => guest.request.post(endpoint, { data: details });
     assert.equal((await redeem()).status(), 403);
     await guest.goto(guestLink);
@@ -138,10 +168,17 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     console.log(
       "PASS required account enforcement, one-use guest join, reload, admission and media",
     );
+    const afterList = await (await hostAction({ action: "list" })).json();
+    const ended = afterList.rooms.find((r) => r.id === details.id);
+    assert.ok(afterList.usage.usedMs > 0);
+    assert.equal(afterList.usage.usedMs, ended.endedAt - ended.startedAt);
+    assert.deepEqual(afterList.usage.running, {});
+    console.log("PASS fourth room, selected duration and exact early-end accounting");
     await guest.close();
     pages.pop();
     await host.goto(base + "/recruiter/overview");
 
+    await host.getByText("Daily interview time").waitFor();
     const candidate = await login("candidate");
     await host.getByText("New interview", { exact: true }).last().click();
     await host.getByLabel("Interview title").fill("Frontend engineer");

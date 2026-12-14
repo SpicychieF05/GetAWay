@@ -15,6 +15,11 @@ import {
 } from "firebase/firestore/lite";
 import {
   deadline,
+  durations,
+  durationMs,
+  minute,
+  settle,
+  available,
   hour,
   type RoomInfo,
   type RoomView,
@@ -69,6 +74,7 @@ function roomInfo(room: Room): RoomInfo {
     company: room.company,
     createdAt: room.createdAt,
     scheduledAt: room.scheduledAt,
+    durationMinutes: durationMs(room) / minute,
     startedAt: room.startedAt,
     endedAt: room.endedAt,
     locked: room.locked,
@@ -141,7 +147,11 @@ export async function POST(request: Request) {
           limit(100),
         ),
       );
-      return response({ rooms: docs.docs.map((d) => d.data()) });
+      const usage =
+        profile?.role === "recruiter"
+          ? settle((await getDoc(doc(db, "roomLimits", uid))).data(), Date.now())
+          : undefined;
+      return response({ usage, rooms: docs.docs.map((d) => d.data()) });
     }
     const ref = doc(db, "rooms", id);
     if (action === "guestStatus") {
@@ -244,12 +254,11 @@ export async function POST(request: Request) {
             scheduledAt <= now + 90 * day,
           "Choose a time within the next 90 days.",
         );
-        const quota = doc(db, "roomLimits", uid);
-        const bucket = Math.floor(now / day);
-        const previous = (await tx.get(quota)).data();
-        const count = previous?.bucket === bucket ? previous.count : 0;
-        check(count < 3, "Daily limit reached. You can create three rooms per UTC day.", 429);
-        tx.set(quota, { bucket, count: count + 1 });
+        const durationMinutes = body.durationMinutes ?? 15;
+        check(
+          durations.includes(durationMinutes),
+          "Choose a duration from 10 to 30 minutes in five-minute steps.",
+        );
         room = {
           id,
           title,
@@ -257,6 +266,7 @@ export async function POST(request: Request) {
           company: profile.company,
           createdAt: now,
           scheduledAt,
+          durationMinutes,
           startedAt: null,
           endedAt: null,
           locked: false,
@@ -350,7 +360,18 @@ export async function POST(request: Request) {
             room.earlyNote = text(body.note ?? "", 240);
             check(room.earlyNote || body.skip === true, "Enter a reason or skip the note.");
           }
-          room.startedAt = now;
+          const refUsage = doc(db, "roomLimits", uid);
+          const usage = settle((await tx.get(refUsage)).data(), now);
+          const length = Math.min(durationMs(room), available(usage));
+          check(
+            length >= 1000,
+            "No interview time available. End another active room or wait until 05:30 IST.",
+            429,
+          );
+          room.durationMinutes = length / minute;
+          room.startedAt = usage.updatedAt;
+          usage.running[id] = deadline(room);
+          tx.set(refUsage, usage);
           // Keep the host connected when the first candidate is admitted.
           room.mediaId = randomUUID();
         } else if (action === "access") {
@@ -389,6 +410,12 @@ export async function POST(request: Request) {
               "Session changed. Refresh the room.",
               409,
             );
+          if (end && room.startedAt) {
+            const refUsage = doc(db, "roomLimits", uid);
+            const usage = settle((await tx.get(refUsage)).data(), now);
+            delete usage.running[id];
+            tx.set(refUsage, usage);
+          }
           if (active && (end || active.uid === target)) {
             tx.update(doc(ref, "sessions", room.sessionId!), {
               endedAt: now,

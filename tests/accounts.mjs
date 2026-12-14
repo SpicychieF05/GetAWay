@@ -69,6 +69,15 @@ test("verified owners can manage only their own fixed-role profile", async (t) =
   const service = await client(false, true);
   await denied(getDoc(doc(service.db, "profiles", owner.uid)));
   await denied(setDoc(doc(service.db, "profiles", owner.uid), candidate));
+  const ledger = doc(service.db, "roomLimits", owner.uid);
+  const usage = { updatedAt: Date.now(), usedMs: 0, running: {} };
+  await denied(setDoc(doc(owner.db, "roomLimits", owner.uid), usage));
+  await setDoc(ledger, usage);
+  await denied(getDoc(doc(owner.db, "roomLimits", owner.uid)));
+  await denied(updateDoc(ledger, { usedMs: 10800001 }));
+  await denied(updateDoc(ledger, { usedMs: -1 }));
+  await denied(updateDoc(ledger, { count: 1 }));
+  await updateDoc(ledger, { usedMs: 10800000 });
   const room = doc(service.db, "rooms", owner.uid);
   await setDoc(room, { id: owner.uid, owner: owner.uid });
   await denied(updateDoc(room, { owner: other.uid }));

@@ -150,6 +150,7 @@ export default function VideoCall({
   children,
   onEnd,
   ending,
+  warning,
   remaining,
   message,
 }: {
@@ -158,6 +159,7 @@ export default function VideoCall({
   children: ReactNode;
   onEnd: () => void;
   ending: boolean;
+  warning: string;
   remaining: string;
   message: string;
 }) {
@@ -623,6 +625,14 @@ export default function VideoCall({
                 {fullscreen ? <Minimize size={19} /> : <Maximize size={19} />}
               </button>
             </header>
+            {warning && (
+              <p
+                role="status"
+                className="absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-xl bg-amber-200 px-4 py-2 text-center text-sm font-medium text-black pointer-events-none"
+              >
+                {warning}
+              </p>
+            )}
             <div
               className={
                 "grid min-h-0 flex-1 gap-2 p-2 sm:gap-3 sm:p-4 " +

@@ -51,8 +51,14 @@ service cloud.firestore {
     }
     match /roomLimits/{uid} {
       allow get: if roomsBackend();
-      allow create, update: if roomsBackend() && request.resource.data.bucket is int
-        && request.resource.data.count in [1,2,3];
+      // One ledger per host. Running maps room IDs to absolute deadlines in ms.
+      function validUsage(data) {
+        return data.keys().hasOnly(['updatedAt', 'usedMs', 'running'])
+          && data.updatedAt is int && data.updatedAt > 0
+          && data.usedMs is int && data.usedMs >= 0 && data.usedMs <= 10800000
+          && data.running is map;
+      }
+      allow create, update: if roomsBackend() && validUsage(request.resource.data);
     }
     match /rooms/{roomId} {
       allow get: if roomsBackend();
