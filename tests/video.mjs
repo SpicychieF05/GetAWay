@@ -12,7 +12,7 @@ const app = initializeApp({ projectId: "demo-getaway" }),
   const browser = await chromium.launch({
     channel: "chrome",
     args: [
-      "--use-fake-device-for-media-stream",
+      "--use-fake-device-for-media-stream=device-count=3",
       "--use-fake-ui-for-media-stream",
       "--autoplay-policy=no-user-gesture-required",
     ],
@@ -96,6 +96,12 @@ const app = initializeApp({ projectId: "demo-getaway" }),
 
     const join = async (p) => {
       await btn(p, "Check devices").click();
+      await btn(p, "Join video").waitFor();
+      await p.waitForFunction(() =>
+        [...document.querySelectorAll("select")].every(
+          (s) => s.options.length > 0 && s.options[0].text !== "Browser default",
+        ),
+      );
       await btn(p, "Join video").click();
       await p
         .getByText(/Connected ·/)
@@ -121,18 +127,58 @@ const app = initializeApp({ projectId: "demo-getaway" }),
       );
     await Promise.all(pages.map((p) => media(p, 3)));
     console.log("Three participants received live audio and video");
+    for (const p of [host, candidate]) {
+      await btn(p, "Settings").click();
+      for (const label of ["Camera input", "Microphone input"]) {
+        const input = p.getByRole("combobox", { name: label });
+        const choices = await input.locator("option").allTextContents();
+        assert(choices.length > 1, choices.join(", "));
+        const index = choices.length - 1;
+        await input.selectOption({ index });
+        await p.waitForFunction(
+          (label) =>
+            [...document.querySelectorAll("select")].some(
+              (s) =>
+                s.parentElement.innerText.includes(label) &&
+                s.selectedIndex === s.options.length - 1 &&
+                !s.disabled,
+            ),
+          label,
+          { timeout: 10000 },
+        );
+      }
+      await btn(p, "Close settings").click();
+      await media(p, 3);
+    }
+    console.log("Named camera and microphone switching passed");
+    for (const p of [host, candidate]) {
+      assert(
+        await p
+          .locator("video")
+          .evaluateAll((videos) =>
+            videos.every((video) => getComputedStyle(video).objectFit === "contain"),
+          ),
+      );
+      assert(
+        await p
+          .locator(".live-gallery")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+      );
+    }
     await btn(candidate, "Mute").click();
     await btn(candidate, "Unmute").click();
     await btn(candidate, "Camera off").click();
     await btn(candidate, "Camera on").click();
     await btn(host, "Share screen").click();
+    await btn(host, "Settings").click();
     await btn(host, "Request monitoring").click();
     await btn(candidate, "Allow monitoring").click();
     await host.getByText("Monitoring active", { exact: true }).waitFor();
     await candidate.evaluate(() => document.dispatchEvent(new Event("paste")));
     await host.getByRole("list", { name: "Recent browser events" }).getByText(/Paste/).waitFor();
     await btn(host, "Pause monitoring").click();
-    await candidate.getByText("Monitoring off", { exact: true }).waitFor();
+    await btn(host, "Close settings").click();
+    await btn(candidate, "Pause monitoring").waitFor({ state: "hidden" });
     await btn(host, "Stop sharing").waitFor();
     await candidate.waitForFunction(
       () =>
@@ -141,9 +187,11 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     );
     await btn(host, "Stop sharing").click();
     await btn(panel, "Leave video").click();
-    await see(host, "Video interview · 2/6");
+    await host.getByText(/2\/6/).first().waitFor();
     await join(panel);
+    console.log("Panel rejoined");
     await media(panel, 3);
+    await btn(host, "Settings").click();
     await btn(host, "Remove").click();
     await see(panel, "You have left this room.");
     await btn(host, "Check devices").waitFor();
@@ -155,6 +203,7 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await btn(candidate, "Check devices").click();
     await btn(candidate, "Enter fullscreen to continue").click();
     await btn(candidate, "Share screen and join").click();
+    console.log("Screen sharing rejoin");
     await media(candidate, 2);
     await host.waitForFunction(
       () =>
@@ -163,8 +212,18 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     );
     await btn(candidate, "Stop sharing").click();
     await candidate.getByText(/The host requires screen sharing/).waitFor();
-    await btn(host, "Finish session").click();
-    await see(candidate, "Your session has finished.");
+    host.once("dialog", (d) => d.accept());
+    await btn(host, "End session").click();
+    await see(candidate, "Room ended");
+    await see(host, "Room ended");
+    await host.getByRole("cell", { name: "Asha" }).waitFor();
+    assert.equal(await candidate.locator("table").count(), 0);
+    assert.deepEqual((await host.locator("dl dd").allTextContents()).slice(1), ["2", "1"]);
+    await host.locator(".recharts-line-curve").first().waitFor();
+    await btn(host, "Request room report").click();
+    await see(host, "Coming soon");
+    await host.getByRole("link", { name: "Dashboard" }).click();
+    await see(host, "Ended");
     assert.equal(await candidate.locator("video").count(), 0);
     console.log("PASS controls, screen sharing, rejoin, panel removal and session cleanup");
   } catch (e) {

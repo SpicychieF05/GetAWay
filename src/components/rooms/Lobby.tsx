@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+const RoomSummary = dynamic(() => import("./RoomSummary"), { ssr: false });
 const VideoCall = dynamic(() => import("./VideoCall"), { ssr: false });
 import { doc, onSnapshot } from "firebase/firestore";
 import { Brand } from "@/components/Brand";
@@ -127,13 +128,259 @@ export function Lobby({ id }: { id: string }) {
     }
   }
   const host = room?.host;
-  const ended = room && now >= deadline(room);
+  const ended = room && (!!room.endedAt || now >= deadline(room));
   const early = room && now < room.scheduledAt;
   const terminal = room && ["finished", "removed"].includes(room.status);
   const controls = !!host && !ended;
   const home = profile.role === "candidate" ? "/candidate" : "/recruiter/overview";
+  function endSession() {
+    if (room?.sessionId && confirm("End this session and close the room for everyone?"))
+      void run("finish", { sessionId: room.sessionId });
+  }
+  const options =
+    room && !terminal && !ended ? (
+      <div className="@container">
+        <div className="grid gap-6 @3xl:grid-cols-[1.45fr_1fr]">
+          <div className="space-y-5">
+            {controls ? (
+              <>
+                <section className="panel space-y-4 p-5">
+                  <h2 className="section-title">
+                    {room.startedAt ? "Room in progress" : "Ready to start"}
+                  </h2>
+                  {!room.startedAt && early && (
+                    <label className="grid gap-2">
+                      Reason for starting early (optional)
+                      <Input
+                        maxLength={240}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                      />
+                    </label>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {!room.startedAt && (
+                      <Button
+                        disabled={busy}
+                        onClick={() => run("start", { note, skip: !note.trim() })}
+                      >
+                        {early
+                          ? note.trim()
+                            ? "Start early"
+                            : "Skip note and start early"
+                          : "Start interview"}
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => run("lock", { locked: !room.locked })}
+                    >
+                      {room.locked ? "Unlock room" : "Lock room"}
+                    </Button>
+                    {!room.sessionId && (
+                      <Button
+                        variant="destructive"
+                        disabled={busy}
+                        onClick={() => {
+                          if (confirm("End this room for everyone?")) run("end");
+                        }}
+                      >
+                        End room
+                      </Button>
+                    )}
+                  </div>
+                  {host.earlyNote && (
+                    <p className="description break-words">Early start · {host.earlyNote}</p>
+                  )}
+                  <p className="description">
+                    {host.completed} completed ·{" "}
+                    {room.locked ? "New joins blocked" : "Open to invitees"}
+                  </p>
+                </section>
+                <section className="panel divide-y px-5">
+                  <div className="py-5">
+                    <h2 className="section-title">Active candidate</h2>
+                    {host.active ? (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                        <span className="break-all">{host.active.name}</span>
+                        <Button variant="destructive" disabled={busy} onClick={endSession}>
+                          End session
+                        </Button>
+                      </div>
+                    ) : (
+                      <p className="description">
+                        {room.startedAt
+                          ? "Select a waiting candidate to admit."
+                          : "Start the room and admit one candidate at a time."}
+                      </p>
+                    )}
+                  </div>
+                  {(
+                    [
+                      ["Waiting room", host.waiting, 10],
+                      ["Additional interviewers", host.panel, 4],
+                    ] as const
+                  ).map(([label, people, limit]) => (
+                    <div className="space-y-3 py-5" key={label}>
+                      <h2 className="section-title">
+                        {label} · {people.length}/{limit}
+                      </h2>
+                      {people.map((p) => (
+                        <div
+                          key={p.uid}
+                          className="flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <span className="break-all">{p.name}</span>
+                          <div className="flex gap-2">
+                            {limit === 10 && (
+                              <Button
+                                size="sm"
+                                disabled={busy || !!host.active || !room.startedAt}
+                                onClick={() => run("admit", { target: p.uid })}
+                              >
+                                Admit
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => run("remove", { target: p.uid })}
+                            >
+                              {limit === 10 ? "Reject" : "Remove"}
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </section>
+              </>
+            ) : (
+              <section className="panel space-y-4 p-6">
+                <h2 className="section-title">
+                  {room.status === "waiting"
+                    ? "You’re in the waiting room"
+                    : room.status === "active"
+                      ? "You’ve been admitted"
+                      : "You’ve joined the panel"}
+                </h2>
+                <p className="description">
+                  {room.status === "waiting"
+                    ? "Your status will update here when the host admits you."
+                    : room.sessionId
+                      ? "Use the video controls above to connect."
+                      : "Video opens when the host admits a candidate."}
+                </p>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    if (confirm("Leave this room? You will need a new invitation to return."))
+                      run("leave");
+                  }}
+                >
+                  Leave room
+                </Button>
+              </section>
+            )}
+          </div>
+          <aside className="space-y-5">
+            {controls && !room.locked && (
+              <section className="panel space-y-4 p-5">
+                <h2 className="section-title">Invite someone</h2>
+                <p className="description">
+                  Create a separate link for each person. Copy it before leaving this page.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button disabled={busy} onClick={() => run("invite", { seat: "candidate" })}>
+                    Invite candidate
+                  </Button>
+                  {room.panelEnabled && (
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => run("invite", { seat: "panel" })}
+                    >
+                      Invite interviewer
+                    </Button>
+                  )}
+                </div>
+                {link && (
+                  <>
+                    <p className="text-sm text-primary">{linkType} invitation · Single use</p>
+                    <Input
+                      readOnly
+                      aria-label="Single-use link"
+                      value={link}
+                      onFocus={(e) => e.target.select()}
+                    />
+                    <div className="flex items-center gap-4">
+                      <Button
+                        variant="secondary"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(link);
+                            setCopied(true);
+                          } catch {
+                            setError("Select the link and copy it manually.");
+                          }
+                        }}
+                      >
+                        {copied ? "Copied" : "Copy link"}
+                      </Button>
+                      <a
+                        className="text-sm text-primary"
+                        href={
+                          "mailto:?subject=" +
+                          encodeURIComponent(room.title) +
+                          "&body=" +
+                          encodeURIComponent(link)
+                        }
+                      >
+                        Open email
+                      </a>
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+            <section className="panel space-y-4 p-5">
+              {controls ? (
+                <EditRequirements
+                  key={JSON.stringify(room.permissions)}
+                  initial={room.permissions}
+                  busy={busy}
+                  save={(permissions) => run("settings", { permissions })}
+                />
+              ) : (
+                <>
+                  <h2 className="section-title">Required devices and sharing</h2>
+                  <p className="description">
+                    {Object.entries(requirements)
+                      .filter(([k]) => room.permissions[k as keyof Permissions])
+                      .map(([, label]) => label)
+                      .join(", ") || "None"}
+                  </p>
+                </>
+              )}
+              {!room.startedAt && (
+                <a
+                  className="block text-sm text-primary"
+                  download="interview.ics"
+                  href={calendar(room)}
+                >
+                  Add to calendar
+                </a>
+              )}
+            </section>
+          </aside>
+        </div>
+      </div>
+    ) : null;
   return (
-    <main className="mx-auto max-w-5xl space-y-7 px-4 py-7 sm:px-8">
+    <main className="mx-auto max-w-5xl space-y-7 px-4 py-7 sm:px-8 [&:has(.live-gallery)>:not(.live-gallery)]:hidden">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <Link href={home}>
           <Brand />
@@ -223,7 +470,9 @@ export function Lobby({ id }: { id: string }) {
               </div>
             )}
           </div>
-          {terminal || ended ? (
+          {ended && room.status !== "removed" ? (
+            <RoomSummary room={room} />
+          ) : terminal ? (
             <p className="panel p-6">
               {room.status === "removed"
                 ? "You have left this room."
@@ -233,248 +482,20 @@ export function Lobby({ id }: { id: string }) {
             </p>
           ) : (
             <>
-              {room.sessionId && room.mediaId && <VideoCall key={room.mediaId} view={room} />}
-              <div className="grid gap-6 md:grid-cols-[1.45fr_1fr]">
-                <div className="space-y-5">
-                  {controls ? (
-                    <>
-                      <section className="panel space-y-4 p-5">
-                        <h2 className="section-title">
-                          {room.startedAt ? "Room in progress" : "Ready to start"}
-                        </h2>
-                        {!room.startedAt && early && (
-                          <label className="grid gap-2">
-                            Reason for starting early (optional)
-                            <Input
-                              maxLength={240}
-                              value={note}
-                              onChange={(e) => setNote(e.target.value)}
-                            />
-                          </label>
-                        )}
-                        <div className="flex flex-wrap gap-2">
-                          {!room.startedAt && (
-                            <Button
-                              disabled={busy}
-                              onClick={() => run("start", { note, skip: !note.trim() })}
-                            >
-                              {early
-                                ? note.trim()
-                                  ? "Start early"
-                                  : "Skip note and start early"
-                                : "Start interview"}
-                            </Button>
-                          )}
-                          <Button
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => run("lock", { locked: !room.locked })}
-                          >
-                            {room.locked ? "Unlock room" : "Lock room"}
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            disabled={busy}
-                            onClick={() => {
-                              if (confirm("End this room for everyone?")) run("end");
-                            }}
-                          >
-                            End room
-                          </Button>
-                        </div>
-                        {host.earlyNote && (
-                          <p className="description break-words">Early start · {host.earlyNote}</p>
-                        )}
-                        <p className="description">
-                          {host.completed} completed ·{" "}
-                          {room.locked ? "New joins blocked" : "Open to invitees"}
-                        </p>
-                      </section>
-                      <section className="panel divide-y px-5">
-                        <div className="py-5">
-                          <h2 className="section-title">Active candidate</h2>
-                          {host.active ? (
-                            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                              <span className="break-all">{host.active.name}</span>
-                              <Button
-                                disabled={busy}
-                                onClick={() => run("finish", { sessionId: room.sessionId })}
-                              >
-                                Finish session
-                              </Button>
-                            </div>
-                          ) : (
-                            <p className="description">
-                              {room.startedAt
-                                ? "Select a waiting candidate to admit."
-                                : "Start the room and admit one candidate at a time."}
-                            </p>
-                          )}
-                        </div>
-                        {(
-                          [
-                            ["Waiting room", host.waiting, 10],
-                            ["Additional interviewers", host.panel, 4],
-                          ] as const
-                        ).map(([label, people, limit]) => (
-                          <div className="space-y-3 py-5" key={label}>
-                            <h2 className="section-title">
-                              {label} · {people.length}/{limit}
-                            </h2>
-                            {people.map((p) => (
-                              <div
-                                key={p.uid}
-                                className="flex flex-wrap items-center justify-between gap-3"
-                              >
-                                <span className="break-all">{p.name}</span>
-                                <div className="flex gap-2">
-                                  {limit === 10 && (
-                                    <Button
-                                      size="sm"
-                                      disabled={busy || !!host.active || !room.startedAt}
-                                      onClick={() => run("admit", { target: p.uid })}
-                                    >
-                                      Admit
-                                    </Button>
-                                  )}
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={busy}
-                                    onClick={() => run("remove", { target: p.uid })}
-                                  >
-                                    {limit === 10 ? "Reject" : "Remove"}
-                                  </Button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ))}
-                      </section>
-                    </>
-                  ) : (
-                    <section className="panel space-y-4 p-6">
-                      <h2 className="section-title">
-                        {room.status === "waiting"
-                          ? "You’re in the waiting room"
-                          : room.status === "active"
-                            ? "You’ve been admitted"
-                            : "You’ve joined the panel"}
-                      </h2>
-                      <p className="description">
-                        {room.status === "waiting"
-                          ? "Your status will update here when the host admits you."
-                          : room.sessionId
-                            ? "Use the video controls above to connect."
-                            : "Video opens when the host admits a candidate."}
-                      </p>
-                      <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => {
-                          if (confirm("Leave this room? You will need a new invitation to return."))
-                            run("leave");
-                        }}
-                      >
-                        Leave room
-                      </Button>
-                    </section>
-                  )}
-                </div>
-                <aside className="space-y-5">
-                  {controls && !room.locked && (
-                    <section className="panel space-y-4 p-5">
-                      <h2 className="section-title">Invite someone</h2>
-                      <p className="description">
-                        Create a separate link for each person. Copy it before leaving this page.
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          disabled={busy}
-                          onClick={() => run("invite", { seat: "candidate" })}
-                        >
-                          Invite candidate
-                        </Button>
-                        {room.panelEnabled && (
-                          <Button
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => run("invite", { seat: "panel" })}
-                          >
-                            Invite interviewer
-                          </Button>
-                        )}
-                      </div>
-                      {link && (
-                        <>
-                          <p className="text-sm text-primary">{linkType} invitation · Single use</p>
-                          <Input
-                            readOnly
-                            aria-label="Single-use link"
-                            value={link}
-                            onFocus={(e) => e.target.select()}
-                          />
-                          <div className="flex items-center gap-4">
-                            <Button
-                              variant="secondary"
-                              onClick={async () => {
-                                try {
-                                  await navigator.clipboard.writeText(link);
-                                  setCopied(true);
-                                } catch {
-                                  setError("Select the link and copy it manually.");
-                                }
-                              }}
-                            >
-                              {copied ? "Copied" : "Copy link"}
-                            </Button>
-                            <a
-                              className="text-sm text-primary"
-                              href={
-                                "mailto:?subject=" +
-                                encodeURIComponent(room.title) +
-                                "&body=" +
-                                encodeURIComponent(link)
-                              }
-                            >
-                              Open email
-                            </a>
-                          </div>
-                        </>
-                      )}
-                    </section>
-                  )}
-                  <section className="panel space-y-4 p-5">
-                    {controls ? (
-                      <EditRequirements
-                        key={JSON.stringify(room.permissions)}
-                        initial={room.permissions}
-                        busy={busy}
-                        save={(permissions) => run("settings", { permissions })}
-                      />
-                    ) : (
-                      <>
-                        <h2 className="section-title">Required devices and sharing</h2>
-                        <p className="description">
-                          {Object.entries(requirements)
-                            .filter(([k]) => room.permissions[k as keyof Permissions])
-                            .map(([, label]) => label)
-                            .join(", ") || "None"}
-                        </p>
-                      </>
-                    )}
-                    {!room.startedAt && (
-                      <a
-                        className="block text-sm text-primary"
-                        download="interview.ics"
-                        href={calendar(room)}
-                      >
-                        Add to calendar
-                      </a>
-                    )}
-                  </section>
-                </aside>
-              </div>
+              {room.sessionId && room.mediaId ? (
+                <VideoCall
+                  key={room.mediaId}
+                  view={room}
+                  onEnd={endSession}
+                  ending={busy}
+                  remaining={countdown(deadline(room) - now)}
+                  message={error}
+                >
+                  {options}
+                </VideoCall>
+              ) : (
+                options
+              )}
             </>
           )}
         </>

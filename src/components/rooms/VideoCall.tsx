@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import {
   Room,
   RoomEvent,
@@ -12,7 +12,20 @@ import {
   createLocalScreenTracks,
   VideoPresets,
 } from "livekit-client";
-import { Mic, MicOff, Video, VideoOff, MonitorUp, PhoneOff, Signal } from "lucide-react";
+import {
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  MonitorUp,
+  PhoneOff,
+  Signal,
+  Users,
+  X,
+  Settings,
+  Maximize,
+  Minimize,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type RoomView, requirements } from "@/lib/rooms";
 import { BrowserMonitoring } from "./BrowserMonitoring";
@@ -54,9 +67,7 @@ function Media({
         element.current = el;
       }}
       className={
-        "absolute inset-0 size-full " +
-        (share ? "object-contain" : "object-cover") +
-        (local && !share ? " -scale-x-100" : "")
+        "absolute inset-0 size-full " + "object-contain" + (local && !share ? " -scale-x-100" : "")
       }
     />
   );
@@ -71,14 +82,16 @@ function Tile({ person, share = false }: { person: Participant; share?: boolean 
   return (
     <div
       className={
-        "relative grid aspect-video min-w-0 place-items-center overflow-hidden rounded-xl bg-black/50 " +
+        "relative grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-2xl bg-[#191d23] " +
         (person.isSpeaking && !share ? "ring-2 ring-primary" : "")
       }
     >
       {track && !publication.isMuted ? (
         <Media track={track} local={person.isLocal} share={share} />
       ) : (
-        <span className="text-3xl text-muted-foreground">{name.slice(0, 1).toUpperCase()}</span>
+        <span className="grid size-16 place-items-center rounded-full bg-[#cbbfff] text-3xl font-semibold text-[#241e32]">
+          {name.slice(0, 1).toUpperCase()}
+        </span>
       )}
       <div className="absolute bottom-2 left-2 flex max-w-[95%] items-center gap-2 rounded-md bg-black/75 px-2 py-1 text-xs text-white">
         {!share && !person.isMicrophoneEnabled && <MicOff size={13} aria-label="Muted" />}
@@ -127,10 +140,24 @@ const sources = {
 };
 type Device = keyof typeof sources;
 const devices = Object.keys(sources) as Device[];
-const video = { resolution: VideoPresets.h360.resolution };
+const video = { resolution: VideoPresets.h720.resolution };
 const screen = { audio: false, resolution: { width: 1280, height: 720, frameRate: 10 } };
 
-export default function VideoCall({ view }: { view: RoomView }) {
+export default function VideoCall({
+  view,
+  children,
+  onEnd,
+  ending,
+  remaining,
+  message,
+}: {
+  view: RoomView;
+  children: ReactNode;
+  onEnd: () => void;
+  ending: boolean;
+  remaining: string;
+  message: string;
+}) {
   const [room, setRoom] = useState<Room | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -170,7 +197,9 @@ export default function VideoCall({ view }: { view: RoomView }) {
       ownsFullscreen.current = true;
       setFullscreenHint("");
     } catch {
-      setFullscreenHint("This browser could not enter fullscreen. You can continue the call or use your browser's fullscreen control.");
+      setFullscreenHint(
+        "This browser could not enter fullscreen. You can continue the call or use your browser's fullscreen control.",
+      );
     }
   }
   useEffect(() => {
@@ -179,7 +208,8 @@ export default function VideoCall({ view }: { view: RoomView }) {
     return () => document.removeEventListener("fullscreenchange", changed);
   }, []);
   function release() {
-    if (ownsFullscreen.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    if (ownsFullscreen.current && document.fullscreenElement)
+      void document.exitFullscreen().catch(() => {});
     ownsFullscreen.current = false;
     generation.current++;
     tracks.current.forEach((t) => t.stop());
@@ -198,12 +228,119 @@ export default function VideoCall({ view }: { view: RoomView }) {
     setBusy(false);
     setError("");
   }
-  async function testDevices() {
+  const settings = useRef<HTMLDialogElement>(null);
+  const [available, setAvailable] = useState<MediaDeviceInfo[]>([]);
+  const [selected, setSelected] = useState({ camera: "", microphone: "" });
+  useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media?.enumerateDevices) return;
+    let active = true;
+    const update = () =>
+      void media
+        .enumerateDevices()
+        .then((list) => {
+          if (!active) return;
+          setAvailable(list);
+          setSelected((last) => {
+            const next = { ...last };
+            for (const key of ["camera", "microphone"] as const) {
+              if (!list.some((d) => d.deviceId === last[key])) next[key] = "";
+            }
+            return next;
+          });
+        })
+        .catch(() => {});
+    update();
+    media.addEventListener?.("devicechange", update);
+    return () => {
+      active = false;
+      media.removeEventListener?.("devicechange", update);
+    };
+  }, [preview, room, camera, microphone, me?.isCameraEnabled, me?.isMicrophoneEnabled]);
+  useEffect(() => {
+    if (!room) return;
+    const old = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = old;
+    };
+  }, [room]);
+  const cameraOptions = (id: string) => ({ ...video, ...(id ? { deviceId: { exact: id } } : {}) });
+  const audioOptions = (id: string) => (id ? { deviceId: { exact: id } } : {});
+  async function switchInput(key: "camera" | "microphone", deviceId: string) {
+    const next = { ...selected, [key]: deviceId };
+    if (!room) {
+      setSelected(next);
+      if (preview.length) await testDevices(next);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const success = await room.switchActiveDevice(
+        key === "camera" ? "videoinput" : "audioinput",
+        deviceId,
+      );
+      if (!success) throw new Error();
+      setSelected(next);
+    } catch {
+      setError("Could not switch devices. Check permissions or choose another input.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const inputs = (
+    <div className="grid min-w-0 gap-3">
+      {(["camera", "microphone"] as const).map((key) => {
+        const choices = available.filter(
+          (d) => d.deviceId && d.kind === (key === "camera" ? "videoinput" : "audioinput"),
+        );
+        const track =
+          me?.getTrackPublication(sources[key])?.track ?? (key === "camera" ? cam : mic);
+        const current = selected[key] || track?.mediaStreamTrack.getSettings().deviceId;
+        const value = choices.find((d) => d.deviceId === current)?.deviceId ?? "";
+        return (
+          <label key={key} className="grid min-w-0 gap-2 text-sm">
+            <span className="flex items-center gap-2">
+              {key === "camera" ? <Video size={16} /> : <Mic size={16} />}
+              {requirements[key]} input
+            </span>
+            <select
+              className="h-11 w-full min-w-0 truncate rounded-xl border bg-[#17191d] px-3 text-white"
+              disabled={busy || !choices.length}
+              value={value}
+              onChange={(e) => switchInput(key, e.target.value)}
+            >
+              {!value && (
+                <option value="" disabled>
+                  Browser default
+                </option>
+              )}
+              {choices.map((d, i) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.label || requirements[key] + " " + (i + 1)}
+                </option>
+              ))}
+            </select>
+          </label>
+        );
+      })}
+      {!available.some((d) => d.label) && (
+        <p className="text-xs text-muted-foreground">
+          Allow access during the device check to see input names.
+        </p>
+      )}
+    </div>
+  );
+  async function testDevices(choice = selected) {
     reset();
     setBusy(true);
     const attempt = generation.current;
     try {
-      const result = await createLocalTracks({ audio: microphone, video: camera ? video : false });
+      const result = await createLocalTracks({
+        audio: microphone ? audioOptions(choice.microphone) : false,
+        video: camera ? cameraOptions(choice.camera) : false,
+      });
       if (attempt !== generation.current) {
         result.forEach((t) => t.stop());
         return;
@@ -234,7 +371,12 @@ export default function VideoCall({ view }: { view: RoomView }) {
     setBusy(true);
     setError("");
     const attempt = generation.current;
-    const next = new Room({ adaptiveStream: true, dynacast: true, videoCaptureDefaults: video });
+    const next = new Room({
+      adaptiveStream: true,
+      dynacast: true,
+      videoCaptureDefaults: cameraOptions(selected.camera),
+      audioCaptureDefaults: audioOptions(selected.microphone),
+    });
     current.current = next;
     try {
       // The screen picker and fullscreen each require their own user gesture.
@@ -278,6 +420,9 @@ export default function VideoCall({ view }: { view: RoomView }) {
         .on(RoomEvent.TrackUnsubscribed, refresh)
         .on(RoomEvent.LocalTrackPublished, refresh)
         .on(RoomEvent.LocalTrackUnpublished, refresh)
+        .on(RoomEvent.MediaDevicesError, () =>
+          setError("Input unavailable. Open Settings to choose another device."),
+        )
         .on(RoomEvent.TrackMuted, refresh)
         .on(RoomEvent.TrackUnmuted, refresh)
         .on(RoomEvent.ActiveSpeakersChanged, refresh)
@@ -310,8 +455,10 @@ export default function VideoCall({ view }: { view: RoomView }) {
     setError("");
     try {
       if (device === "screen") await me.setScreenShareEnabled(!has(device), screen);
-      if (device === "camera") await me.setCameraEnabled(!has(device), video);
-      if (device === "microphone") await me.setMicrophoneEnabled(!has(device));
+      if (device === "camera")
+        await me.setCameraEnabled(!has(device), cameraOptions(selected.camera));
+      if (device === "microphone")
+        await me.setMicrophoneEnabled(!has(device), audioOptions(selected.microphone));
       if (current.current !== room) {
         for (const pub of me.trackPublications.values()) pub.track?.stop();
         return;
@@ -326,167 +473,274 @@ export default function VideoCall({ view }: { view: RoomView }) {
     }
   }
   return (
-    <section className="panel space-y-4 p-4 sm:p-6" aria-label="Video interview">
-      {!room ? (
-        <div className="grid items-center gap-6 md:grid-cols-2">
-          <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl bg-black/50">
-            {cam ? (
-              <Media track={cam} local />
-            ) : (
-              <VideoOff size={32} className="text-muted-foreground" />
-            )}
-            <span className="absolute bottom-3 left-3 rounded bg-black/80 px-2 py-1 text-xs">
-              Only you can see this preview
-            </span>
-          </div>
-          <div className="space-y-4">
-            <h2 className="section-title">Check your devices</h2>
-            <p className="description">
-              Your audio and video go through LiveKit when you join. This room does not record
-              calls.
-            </p>
-            <div className="flex flex-wrap gap-5">
-              {(["camera", "microphone"] as const).map((d) => (
-                <label key={d} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    className="accent-primary"
-                    checked={d === "camera" ? camera : microphone}
-                    disabled={busy}
-                    onChange={(e) => {
-                      reset();
-                      (d === "camera" ? setCamera : setMicrophone)(e.target.checked);
-                    }}
-                  />
-                  {requirements[d]}
-                </label>
-              ))}
-            </div>
-            {mic && <MicLevel track={mic} />}
-            {needed.length > 0 && (
-              <p className="text-sm">Required · {needed.map((d) => requirements[d]).join(", ")}</p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {(camera || microphone) && (
-                <Button variant="outline" disabled={busy} onClick={testDevices}>
-                  {preview.length ? "Recheck devices" : "Check devices"}
-                </Button>
+    <>
+      <section
+        className={
+          room
+            ? "live-gallery fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-[#0c0e11] text-white"
+            : "panel space-y-4 p-4 sm:p-6"
+        }
+        aria-label="Video interview"
+      >
+        {!room ? (
+          <div className="grid items-center gap-6 md:grid-cols-2">
+            <div className="relative grid aspect-video place-items-center overflow-hidden rounded-2xl bg-[#0c0e11]">
+              {cam ? (
+                <Media track={cam} local />
+              ) : (
+                <VideoOff size={32} className="text-muted-foreground" />
               )}
-              <Button
-                disabled={
-                  busy ||
-                  missing.some((d) => d !== "screen") ||
-                  (camera && !cam) ||
-                  (microphone && !mic)
-                }
-                onClick={join}
+              <span className="absolute bottom-3 left-3 rounded bg-black/80 px-2 py-1 text-xs">
+                Only you can see this preview
+              </span>
+            </div>
+            <div className="min-w-0 space-y-4">
+              <h2 className="text-2xl font-semibold tracking-tight">Check your devices</h2>
+              <p className="description">
+                Your audio and video go through LiveKit when you join. This room does not record
+                calls.
+              </p>
+              <div className="flex flex-wrap gap-5">
+                {(["camera", "microphone"] as const).map((d) => (
+                  <label
+                    key={d}
+                    className="flex items-center gap-2 rounded-full border px-4 py-2 has-checked:border-primary/50 has-checked:bg-primary/10"
+                  >
+                    <input
+                      type="checkbox"
+                      className="accent-primary"
+                      checked={d === "camera" ? camera : microphone}
+                      disabled={busy}
+                      onChange={(e) => {
+                        reset();
+                        (d === "camera" ? setCamera : setMicrophone)(e.target.checked);
+                      }}
+                    />
+                    {requirements[d]}
+                  </label>
+                ))}
+              </div>
+              {inputs}
+              {mic && <MicLevel key={selected.microphone} track={mic} />}
+              {needed.length > 0 && (
+                <p className="text-sm">
+                  Required · {needed.map((d) => requirements[d]).join(", ")}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {(camera || microphone) && (
+                  <Button variant="outline" disabled={busy} onClick={() => testDevices()}>
+                    {preview.length ? "Recheck devices" : "Check devices"}
+                  </Button>
+                )}
+                <Button
+                  disabled={
+                    busy ||
+                    missing.some((d) => d !== "screen") ||
+                    (camera && !cam) ||
+                    (microphone && !mic)
+                  }
+                  onClick={join}
+                >
+                  {needed.includes("screen")
+                    ? !fullscreen && !fullscreenHint
+                      ? "Enter fullscreen to continue"
+                      : "Share screen and join"
+                    : "Join video"}
+                </Button>
+                {(preview.length > 0 || busy) && (
+                  <Button variant="ghost" onClick={reset}>
+                    Cancel
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3 sm:px-6">
+              <Signal size={18} className="text-primary" />
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate font-semibold">{view.title}</h2>
+                <span role="status" className="text-xs text-muted-foreground">
+                  {connected
+                    ? "Connected · " + room.localParticipant.connectionQuality
+                    : "Reconnecting…"}
+                </span>
+              </div>
+              <span title="Time remaining" className="text-xs tabular-nums text-primary sm:text-sm">
+                {remaining}
+              </span>
+              <span className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-xs">
+                <Users size={16} />
+                <span>
+                  <span className="sr-only">Video interview · </span>
+                  {people.length}/6
+                </span>
+              </span>
+              <button
+                className="rounded-full p-2 hover:bg-white/10"
+                aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                onClick={() => (fullscreen ? document.exitFullscreen() : enterFullscreen())}
               >
-                {needed.includes("screen") ? (!fullscreen && !fullscreenHint ? "Enter fullscreen to continue" : "Share screen and join") : "Join video"}
-              </Button>
-              {(preview.length > 0 || busy) && (
-                <Button variant="ghost" onClick={reset}>
-                  Cancel
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-            <h2 className="section-title">Video interview · {people.length}/6</h2>
-            <span role="status" className="flex items-center gap-2">
-              <Signal size={16} className="text-primary" />
-              {connected
-                ? "Connected · " + room.localParticipant.connectionQuality
-                : "Reconnecting…"}
-            </span>
-          </div>
-          {!fullscreen && <Button variant="outline" onClick={enterFullscreen}>Enter fullscreen</Button>}
-          {connected && <BrowserMonitoring room={room} seat={view.seat} />}
-          {sharing.map((p) => (
-            <Tile key={p.identity} person={p} share />
-          ))}
-          <div
-            className={
-              "grid gap-3 " +
-              (people.length > 2 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2")
-            }
-          >
-            {people.map((p) => (
-              <Tile key={p.identity} person={p} />
-            ))}
-          </div>
-          {people
-            .filter((p) => !p.isLocal)
-            .flatMap((p) =>
-              Array.from(p.audioTrackPublications.values()).map((pub) =>
-                pub.track ? <Media key={pub.trackSid} track={pub.track} /> : null,
-              ),
-            )}
-          {!room.canPlaybackAudio && (
-            <Button
-              onClick={() =>
-                room.startAudio().catch(() => setError("Allow audio playback in your browser."))
+                {fullscreen ? <Minimize size={19} /> : <Maximize size={19} />}
+              </button>
+            </header>
+            <div
+              className={
+                "grid min-h-0 flex-1 gap-2 p-2 sm:gap-3 sm:p-4 " +
+                (sharing.length ? "grid-rows-[1fr_23%] lg:grid-cols-[1fr_22%] lg:grid-rows-1" : "")
               }
             >
-              Enable sound
-            </Button>
-          )}
-          {missing.length > 0 && (
-            <p role="alert">
-              The host requires {missing.map((d) => requirements[d].toLowerCase()).join(", ")}.
-              Enable the missing devices or leave video.
-            </p>
-          )}
-          <div className="flex flex-wrap justify-center gap-2">
-            {devices.map((d) => (
-              <Button
-                key={d}
-                disabled={busy || !connected}
-                aria-pressed={has(d)}
-                variant={has(d) ? "secondary" : "outline"}
-                onClick={() => toggle(d)}
+              {sharing.length > 0 && (
+                <div className="grid min-h-0 min-w-0 auto-rows-fr gap-2">
+                  {sharing.map((p) => (
+                    <Tile key={p.identity} person={p} share />
+                  ))}
+                </div>
+              )}
+              <div
+                className={
+                  "grid min-h-0 min-w-0 auto-rows-fr gap-2 sm:gap-3 " +
+                  (sharing.length
+                    ? "grid-flow-col auto-cols-fr lg:grid-flow-row lg:grid-cols-1"
+                    : people.length > 4
+                      ? "grid-cols-2 lg:grid-cols-3"
+                      : people.length > 2
+                        ? "grid-cols-2"
+                        : people.length === 2
+                          ? "landscape:grid-cols-2"
+                          : "")
+                }
               >
-                {d === "screen" ? (
-                  <MonitorUp />
-                ) : d === "camera" ? (
-                  has(d) ? (
-                    <Video />
-                  ) : (
-                    <VideoOff />
-                  )
-                ) : has(d) ? (
-                  <Mic />
-                ) : (
-                  <MicOff />
+                {people.map((p) => (
+                  <Tile key={p.identity} person={p} />
+                ))}
+              </div>
+            </div>
+            {connected && candidate && <BrowserMonitoring room={room} seat={view.seat} />}
+            <dialog
+              ref={settings}
+              aria-label="Call settings"
+              className="m-auto max-h-[88dvh] w-[94vw] max-w-2xl overflow-auto rounded-3xl border bg-[#191c20] text-white shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) settings.current?.close();
+              }}
+            >
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-[#191c20] px-6 py-4">
+                <h2 className="flex items-center gap-3 text-xl font-semibold">
+                  <Settings size={20} className="text-primary" />
+                  Call settings
+                </h2>
+                <button
+                  className="rounded-full bg-white/10 p-2"
+                  aria-label="Close settings"
+                  onClick={() => settings.current?.close()}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="space-y-4 p-4 sm:p-6">
+                {inputs}
+                {(error || message) && (
+                  <p role="alert" className="text-orange-200">
+                    {error || message}
+                  </p>
                 )}
-                {d === "camera"
-                  ? has(d)
-                    ? "Camera off"
-                    : "Camera on"
-                  : d === "microphone"
-                    ? has(d)
-                      ? "Mute"
-                      : "Unmute"
-                    : has(d)
-                      ? "Stop sharing"
-                      : "Share screen"}
+                {connected && view.seat === "host" && (
+                  <BrowserMonitoring room={room} seat={view.seat} />
+                )}
+                {children}
+                {view.host && (
+                  <Button variant="outline" onClick={reset}>
+                    Leave video
+                  </Button>
+                )}
+              </div>
+            </dialog>
+            {people
+              .filter((p) => !p.isLocal)
+              .flatMap((p) =>
+                Array.from(p.audioTrackPublications.values()).map((pub) =>
+                  pub.track ? <Media key={pub.trackSid} track={pub.track} /> : null,
+                ),
+              )}
+            {!room.canPlaybackAudio && (
+              <Button
+                onClick={() =>
+                  room.startAudio().catch(() => setError("Allow audio playback in your browser."))
+                }
+              >
+                Enable sound
               </Button>
-            ))}
-            <Button variant="destructive" onClick={reset}>
-              <PhoneOff />
-              Leave video
-            </Button>
-          </div>
-        </>
-      )}
-      {fullscreenHint && <p role="status">{fullscreenHint}</p>}
-      {error && (
-        <p className="text-sm" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+            )}
+            {missing.length > 0 && (
+              <p className="px-4 py-1 text-center text-sm text-amber-200" role="alert">
+                The host requires {missing.map((d) => requirements[d].toLowerCase()).join(", ")}.
+                Enable the missing devices or leave video.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-center gap-1 border-t bg-[#16191e] px-1 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] sm:gap-4 sm:py-3">
+              {devices.map((d) => (
+                <button
+                  className="flex min-h-14 min-w-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] hover:bg-white/10 disabled:opacity-50 sm:min-w-24 sm:text-xs"
+                  key={d}
+                  disabled={busy || !connected}
+                  aria-pressed={has(d)}
+                  onClick={() => toggle(d)}
+                >
+                  {d === "screen" ? (
+                    <MonitorUp className={has(d) ? "text-primary" : ""} />
+                  ) : d === "camera" ? (
+                    has(d) ? (
+                      <Video />
+                    ) : (
+                      <VideoOff className="text-red-400" />
+                    )
+                  ) : has(d) ? (
+                    <Mic />
+                  ) : (
+                    <MicOff className="text-red-400" />
+                  )}
+                  {d === "camera"
+                    ? has(d)
+                      ? "Camera off"
+                      : "Camera on"
+                    : d === "microphone"
+                      ? has(d)
+                        ? "Mute"
+                        : "Unmute"
+                      : has(d)
+                        ? "Stop sharing"
+                        : "Share screen"}
+                </button>
+              ))}
+              <button
+                className="flex min-h-14 min-w-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] hover:bg-white/10 sm:min-w-24 sm:text-xs"
+                onClick={() => settings.current?.showModal()}
+              >
+                <Settings />
+                Settings
+              </button>
+              <button
+                className="flex min-h-14 min-w-14 flex-col items-center justify-center gap-1 rounded-xl bg-red-600 px-2 text-[10px] font-semibold hover:bg-red-500 sm:min-w-24 sm:text-xs"
+                disabled={ending}
+                onClick={view.host ? onEnd : reset}
+              >
+                <PhoneOff />
+                {view.host ? "End session" : "Leave video"}
+              </button>
+            </div>
+          </>
+        )}
+        {fullscreenHint && <p role="status">{fullscreenHint}</p>}
+        {(error || (room && message)) && (
+          <p className="text-sm" role="alert">
+            {error || message}
+          </p>
+        )}
+      </section>
+      {!room && children}
+    </>
   );
 }

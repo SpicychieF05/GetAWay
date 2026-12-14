@@ -191,6 +191,7 @@ export async function POST(request: Request) {
           sessionId: null,
           earlyNote: "",
           completed: 0,
+          attendance: [{ uid, name: profile.name, seat: "host", joinedAt: now }],
           issued: 0,
         };
       } else {
@@ -246,6 +247,10 @@ export async function POST(request: Request) {
             check(room.waiting.length < 10, "Waiting room full. Try again later.", 409);
             room.waiting.push(person);
           }
+          // Count the first accepted invitation once, even after leaving and rejoining.
+          if (room.attendance && !room.attendance.some((entry) => entry.uid === uid)) {
+            room.attendance.push({ ...person, seat: ticket.seat, joinedAt: now });
+          }
           tx.update(invite, { expiresAt: 0 });
         } else if (action === "start") {
           check(!room.startedAt, "Already started.", 409);
@@ -279,7 +284,7 @@ export async function POST(request: Request) {
           });
         } else if (["remove", "leave", "finish", "end"].includes(action)) {
           const target = action === "leave" ? uid : body.target;
-          const end = action === "end";
+          const end = action === "end" || action === "finish";
           const active = room.active;
           if (action === "finish")
             check(
@@ -287,7 +292,7 @@ export async function POST(request: Request) {
               "Session changed. Refresh the room.",
               409,
             );
-          if (active && (end || action === "finish" || active.uid === target)) {
+          if (active && (end || active.uid === target)) {
             tx.update(doc(ref, "sessions", room.sessionId!), {
               endedAt: now,
               expiresAt: Timestamp.fromMillis(now + 10 * day),
@@ -295,7 +300,7 @@ export async function POST(request: Request) {
             outgoing.push({
               person: active,
               seat: "candidate",
-              status: action === "finish" || end ? "finished" : "removed",
+              status: end ? "finished" : "removed",
             });
             room.active = null;
             room.sessionId = null;
@@ -342,13 +347,21 @@ export async function POST(request: Request) {
           sessionId: status === "active" || seat !== "candidate" ? sessionId : null,
           mediaId: status === "active" || seat !== "candidate" ? (room.mediaId ?? null) : null,
         };
-        if (seat === "host") view.host = { waiting, panel, active, earlyNote, completed };
+        if (seat === "host")
+          view.host = {
+            waiting,
+            panel,
+            active,
+            earlyNote,
+            completed,
+            ...(room.attendance ? { attendance: room.attendance } : {}),
+          };
         tx.set(doc(views(userId), id), { ...view, expiresAt });
       };
       tx.set(ref, room);
       publish(owner, "host", "joined");
       // Joining and leaving must not trigger a write to every waiting account.
-      const broadcast = ["start", "end", "settings", "lock"].includes(action);
+      const broadcast = ["start", "end", "finish", "settings", "lock"].includes(action);
       for (const p of panel)
         if (broadcast || priorMedia !== room.mediaId || p.uid === uid)
           publish(p.uid, "panel", "joined");
@@ -360,7 +373,7 @@ export async function POST(request: Request) {
         tx.set(doc(views(person.uid), id), {
           ...info,
           seat,
-          status,
+          status: room.endedAt ? "ended" : status,
           sessionId: null,
           expiresAt: Timestamp.fromMillis(now + 10 * day),
         });

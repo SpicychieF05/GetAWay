@@ -13,7 +13,12 @@ export type RoomInfo = {
   panelEnabled: boolean;
   permissions: Permissions;
 };
+export interface Attendance extends Person {
+  joinedAt: number;
+  seat: Seat;
+}
 export type HostDetails = {
+  attendance?: Attendance[];
   waiting: Person[];
   panel: Person[];
   active: Person | null;

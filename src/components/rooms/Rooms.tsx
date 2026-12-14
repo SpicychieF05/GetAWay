@@ -182,16 +182,23 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
   const [list, setList] = useState<RoomView[]>(),
     [error, setError] = useState("");
   useEffect(() => {
-    let active = true;
-    requestRoom("list")
-      .then(({ rooms }) => {
-        if (active) setList(rooms.sort((a, b) => b.createdAt - a.createdAt));
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
-      });
+    let revision = 0;
+    const refresh = async () => {
+      const request = ++revision;
+      try {
+        const { rooms } = await requestRoom("list");
+        if (request !== revision) return;
+        setError("");
+        setList(rooms.sort((a, b) => b.createdAt - a.createdAt));
+      } catch (error) {
+        if (request === revision) setError((error as Error).message);
+      }
+    };
+    void refresh();
+    window.addEventListener("focus", refresh);
     return () => {
-      active = false;
+      revision++;
+      window.removeEventListener("focus", refresh);
     };
   }, []);
   const candidate = mode === "candidate";
@@ -210,7 +217,9 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
     ? list
         ?.filter((room) => {
           const past =
-            ["finished", "removed", "ended"].includes(room.status) || deadline(room) <= now;
+            !!room.endedAt ||
+            ["finished", "removed", "ended"].includes(room.status) ||
+            deadline(room) <= now;
           return past === history;
         })
         .sort((a, b) => (history ? b.scheduledAt - a.scheduledAt : a.scheduledAt - b.scheduledAt))
@@ -268,7 +277,8 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
                 [
                   "Waiting",
                   list.reduce(
-                    (n, r) => n + (deadline(r) > now ? (r.host?.waiting.length ?? 0) : 0),
+                    (n, r) =>
+                      n + (!r.endedAt && deadline(r) > now ? (r.host?.waiting.length ?? 0) : 0),
                     0,
                   ),
                 ],
@@ -306,22 +316,26 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
                   </div>
                   <div className="flex items-center gap-4">
                     <span className="text-sm text-primary">
-                      {["removed", "finished"].includes(r.status)
-                        ? r.status
-                        : deadline(r) <= now
-                          ? "Ended"
-                          : r.status === "waiting"
-                            ? "Waiting"
-                            : r.startedAt
-                              ? "In progress"
-                              : "Scheduled"}
+                      {r.endedAt || r.status === "ended"
+                        ? "Ended"
+                        : ["removed", "finished"].includes(r.status)
+                          ? r.status
+                          : deadline(r) <= now
+                            ? "Ended"
+                            : r.status === "waiting"
+                              ? "Waiting"
+                              : r.startedAt
+                                ? "In progress"
+                                : "Scheduled"}
                     </span>
-                    {!history && (
+                    {(!history ||
+                      r.status === "ended" ||
+                      (!!r.startedAt && deadline(r) <= now && r.status !== "removed")) && (
                       <Link
                         href={"/interview/" + r.id}
                         className={buttonVariants({ variant: "outline" })}
                       >
-                        Open room
+                        {r.endedAt || deadline(r) <= now ? "View summary" : "Open room"}
                         <ArrowUpRight />
                       </Link>
                     )}
