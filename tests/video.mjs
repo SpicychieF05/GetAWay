@@ -203,7 +203,25 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await btn(host, "Skip note and start early").waitFor();
     await host.reload();
     await btn(host, "Skip note and start early").click();
-    await join(host);
+    const assertInterviewerControls = async (p) => {
+      assert(
+        await p.evaluate(() =>
+          document.dispatchEvent(new MouseEvent("contextmenu", { cancelable: true })),
+        ),
+      );
+      await p.keyboard.press("PrintScreen");
+      assert.equal(await p.locator("body > dialog[open]").count(), 0);
+    };
+    await btn(host, "Join video").click();
+    await btn(host, "People").waitFor();
+    await assertInterviewerControls(host);
+    assert.equal(await host.locator("video").count(), 0);
+    await btn(host, "Unmute").click();
+    await btn(host, "Camera on").click();
+    await media(host, 1);
+    console.log(
+      "PASS host joined solo without preview, enabled devices later and retained browser controls",
+    );
     await btn(host, "People").click();
     await btn(host, "Invite candidate").click();
     const invite = await host.getByLabel("Single-use link").inputValue();
@@ -240,6 +258,7 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await candidate.getByLabel("Camera", { exact: true }).check();
     for (const page of [candidate, panel]) await join(page);
     await Promise.all(pages.map((p) => media(p, 3)));
+    await assertInterviewerControls(panel);
     console.log("Three participants received live audio and video");
     for (const p of [host, candidate]) {
       await btn(p, "Settings").click();

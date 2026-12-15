@@ -306,7 +306,7 @@ export default function VideoCall({
     setError("");
   }
   useEffect(() => {
-    if (!room) return;
+    if (!room || !candidate) return;
     // OS capture tools can intercept these keys before a browser receives them.
     const cover = document.createElement("dialog");
     cover.style.cssText =
@@ -339,7 +339,7 @@ export default function VideoCall({
       window.removeEventListener("keydown", protect, true);
       window.removeEventListener("keyup", protect, true);
     };
-  }, [room]);
+  }, [room, candidate]);
   const waitingCount =
     (view.host?.waiting.length ?? 0) + (view.host?.panel.filter((p) => p.held).length ?? 0);
   const settings = useRef<HTMLDialogElement>(null);
@@ -485,7 +485,9 @@ export default function VideoCall({
         );
     } catch {
       setError(
-        "Check camera and microphone access in your browser, then retry. You can turn off optional devices.",
+        candidate
+          ? "Check camera and microphone access in your browser, then retry. You can turn off optional devices."
+          : "Preview unavailable. You can still join with your camera and microphone off.",
       );
     } finally {
       if (attempt === generation.current) setBusy(false);
@@ -623,11 +625,23 @@ export default function VideoCall({
               </span>
             </div>
             <div className="min-w-0 space-y-4">
-              <h2 className="text-2xl font-semibold tracking-tight">Check your devices</h2>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                {candidate ? "Check your devices" : "Ready to join"}
+              </h2>
+              {!candidate && (
+                <p className="description">
+                  {preview.length
+                    ? "Join with your preview devices, or cancel the preview to join with both off."
+                    : "You can join before any candidate arrives. Your camera and microphone will stay off until you turn them on in the call or check them below."}
+                </p>
+              )}
               <p className="description">
                 Your audio and video go through LiveKit when you join. This room does not record
                 calls.
               </p>
+              {!candidate && (
+                <p className="text-sm font-medium text-primary">Optional device preview</p>
+              )}
               <div className="flex flex-wrap gap-5">
                 {(["camera", "microphone"] as const).map((d) => (
                   <label
@@ -665,8 +679,7 @@ export default function VideoCall({
                   disabled={
                     busy ||
                     missing.some((d) => d !== "screen") ||
-                    (camera && !cam) ||
-                    (microphone && !mic)
+                    (candidate && ((camera && !cam) || (microphone && !mic)))
                   }
                   onClick={join}
                 >

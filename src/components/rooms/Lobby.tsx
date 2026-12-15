@@ -345,7 +345,7 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
                       <p className="description">
                         {room.startedAt
                           ? "Join video now or admit a waiting candidate. During a call, use People to invite and admit candidates."
-                          : "Start the room and admit one candidate at a time."}
+                          : "Start the room and join alone. You can invite and admit candidates during the call."}
                       </p>
                     )}
                   </div>
@@ -645,10 +645,18 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
             {!terminal && !ended && (
               <div className="rounded-2xl bg-[#17221f] px-5 py-3 text-white">
                 <p className="text-sm text-[#84e6c8]">
-                  {room.startedAt ? "Time remaining" : early ? "Starts in" : "Waiting for host"}
+                  {room.startedAt
+                    ? "Time remaining"
+                    : early
+                      ? "Starts in"
+                      : host
+                        ? "Ready to start"
+                        : "Waiting for host"}
                 </p>
                 <p className="text-3xl tabular-nums">
-                  {countdown((room.startedAt ? deadline(room) : room.scheduledAt) - now)}
+                  {host && !room.startedAt && !early
+                    ? countdown(durationMs(room))
+                    : countdown((room.startedAt ? deadline(room) : room.scheduledAt) - now)}
                 </p>
               </div>
             )}
