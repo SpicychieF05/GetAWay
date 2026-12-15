@@ -182,7 +182,17 @@ export async function POST(request: Request) {
         "Guest session unavailable.",
         403,
       );
-      if (deadline(room) <= Date.now()) return response({ terminal: "This room has ended." });
+      if (deadline(room) <= Date.now())
+        return response({
+          terminal: "This room has ended.",
+          view: {
+            ...roomInfo(room),
+            seat: "candidate",
+            status: "ended",
+            sessionId: null,
+            mediaId: null,
+          },
+        });
       if (!active && !waiting) return response({ terminal: "You are no longer in this room." });
       const view: RoomView = {
         ...roomInfo(room),

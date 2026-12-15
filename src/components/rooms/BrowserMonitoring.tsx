@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useId } from "react";
 import { Room, RoomEvent, Track, type RemoteParticipant } from "livekit-client";
 import { Button } from "@/components/ui/button";
 import type { Seat } from "@/lib/rooms";
@@ -22,6 +22,7 @@ const signals = [
 type Phase = "off" | "requested" | "active";
 
 export function BrowserMonitoring({ room, seat }: { room: Room; seat: Seat }) {
+  const detailsId = useId();
   const [phase, setPhase] = useState<Phase>("off");
   const [peer, setPeer] = useState("");
   const [events, setEvents] = useState<string[]>([]);
@@ -35,7 +36,7 @@ export function BrowserMonitoring({ room, seat }: { room: Room; seat: Seat }) {
         destinationIdentities: [identity],
       })
       .catch(() => {
-        setError("Message delivery failed. Pause monitoring and request it again.");
+        setError("Could not update activity sharing. Please reconnect.");
       });
   }
 
@@ -56,7 +57,8 @@ export function BrowserMonitoring({ room, seat }: { room: Room; seat: Seat }) {
       if (channel !== topic || !person || data.length > 160) return;
       const message = new TextDecoder().decode(data);
       if (seat === "candidate" && person.metadata === "host") {
-        if (message === "request") {
+        if (message === "request" && phase === "off") {
+          setError("");
           setPeer(person.identity);
           setPhase("requested");
         }
@@ -159,20 +161,71 @@ export function BrowserMonitoring({ room, seat }: { room: Room; seat: Seat }) {
   }, [camera, mic, room, peer, seat, phase]);
 
   if (seat === "panel" || (seat === "candidate" && phase === "off" && !error)) return null;
+  function stop() {
+    void send("stop", peer);
+    setPhase("off");
+    setPeer("");
+  }
+  if (seat === "candidate" && phase === "active")
+    return (
+      <>
+        <button
+          type="button"
+          popoverTarget={detailsId}
+          className="flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary"
+          aria-label="Activity sharing on"
+          title="Manage activity sharing"
+        >
+          <span className="size-2 rounded-full bg-primary" />
+          Sharing activity
+        </button>
+        <div
+          id={detailsId}
+          popover="auto"
+          className="m-auto w-[min(90vw,22rem)] space-y-3 rounded-2xl border bg-card p-5 text-sm text-foreground shadow-xl backdrop:bg-black/40"
+        >
+          <h3 className="font-semibold">Activity sharing is on</h3>
+          <p>
+            Your interviewer receives activity alerts. Stopping these alerts keeps your call
+            connected. Sharing again requires a new request.
+          </p>
+          <Button variant="outline" onClick={stop}>
+            Stop sharing activity
+          </Button>
+        </div>
+      </>
+    );
   const candidate = [...room.remoteParticipants.values()].find((p) => p.metadata === "candidate");
   return (
     <aside
-      className="max-h-[40dvh] overflow-y-auto space-y-2 rounded-xl border bg-card p-3 text-sm"
+      className={
+        seat === "candidate"
+          ? "absolute left-1/2 top-1/2 z-40 max-h-[80dvh] w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 space-y-4 overflow-y-auto rounded-3xl [&_button]:mr-2 border bg-card p-6 text-sm shadow-2xl"
+          : "space-y-3 rounded-xl border bg-card p-4 text-sm"
+      }
       aria-label="Browser monitoring"
     >
-      <h3 className="font-semibold">Browser monitoring</h3>
-      <p role="status">
-        {phase === "active"
-          ? "Monitoring active"
-          : phase === "requested"
-            ? "Awaiting candidate consent"
-            : "Monitoring off"}
-      </p>
+      <h3 className="font-semibold">
+        {seat === "candidate"
+          ? "Share activity with your interviewer?"
+          : "Optional activity monitoring"}
+      </h3>
+      {seat === "host" && (
+        <p role="status">
+          {phase === "active"
+            ? "Monitoring active"
+            : phase === "requested"
+              ? "Awaiting candidate consent"
+              : "Monitoring off"}
+        </p>
+      )}
+      {seat === "host" && (
+        <p className="text-muted-foreground">
+          With the candidate’s permission, see focus changes, copy, paste, right-click and
+          fullscreen events, plus prolonged dark video or low sound. A quiet room or poor lighting
+          can trigger these alerts. Clipboard contents stay private.
+        </p>
+      )}
       {seat === "host" && phase === "off" && (
         <Button
           disabled={!candidate}
@@ -190,11 +243,14 @@ export function BrowserMonitoring({ room, seat }: { room: Room; seat: Seat }) {
       {seat === "candidate" && phase === "requested" && (
         <>
           <p>
-            Your host will see when this tab loses focus, when fullscreen changes, and when you
-            copy, paste or open the context menu here. Your device also checks enabled camera and
-            microphone tracks for a sustained dark image or low sound level. Only event labels and
-            durations are sent by these checks. Clipboard contents stay private. You can pause at
-            any time.
+            Your interviewer is asking for optional alerts when you leave this tab or window, change
+            fullscreen, copy, paste or right-click here. Your device also checks for dark video or
+            low sound lasting at least five seconds when your camera or mic is on.
+          </p>
+          <p>
+            These checks send event names and durations only. Clipboard contents stay private.
+            Declining keeps you in the call. To stop later, select <strong>Sharing activity</strong>
+            .
           </p>
           <Button
             onClick={() => {
@@ -207,15 +263,12 @@ export function BrowserMonitoring({ room, seat }: { room: Room; seat: Seat }) {
         </>
       )}
       {phase !== "off" && (
-        <Button
-          variant="outline"
-          onClick={() => {
-            void send("stop", peer);
-            setPhase("off");
-            setPeer("");
-          }}
-        >
-          {phase === "requested" ? "Cancel request" : "Pause monitoring"}
+        <Button variant="outline" onClick={stop}>
+          {seat === "candidate"
+            ? "Decline"
+            : phase === "requested"
+              ? "Cancel request"
+              : "Stop monitoring"}
         </Button>
       )}
       {seat === "host" && events.length > 0 && (

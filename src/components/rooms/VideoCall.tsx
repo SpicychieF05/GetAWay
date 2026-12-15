@@ -19,6 +19,7 @@ import {
   MicOff,
   Video,
   VideoOff,
+  SwitchCamera,
   MonitorUp,
   PhoneOff,
   Signal,
@@ -413,6 +414,10 @@ export default function VideoCall({
       setBusy(false);
     }
   }
+  const cameras = available.filter((device) => device.kind === "videoinput" && device.deviceId);
+  const activeCamera =
+    me?.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack.getSettings().deviceId ||
+    selected.camera;
   const inputs = (
     <div className="grid min-w-0 gap-3">
       {(["camera", "microphone"] as const).map((key) => {
@@ -709,6 +714,7 @@ export default function VideoCall({
                     : "Reconnecting…"}
                 </span>
               </div>
+              {connected && candidate && <BrowserMonitoring room={room} seat={view.seat} />}
               <span title="Time remaining" className="text-xs tabular-nums text-primary sm:text-sm">
                 {remaining}
               </span>
@@ -789,7 +795,7 @@ export default function VideoCall({
                 </div>
               )}
             </div>
-            {connected && candidate && <BrowserMonitoring room={room} seat={view.seat} />}
+
             <dialog
               ref={settings}
               aria-label="Call settings"
@@ -853,6 +859,28 @@ export default function VideoCall({
               </p>
             )}
             <div className="flex flex-wrap items-center justify-center gap-1 border-t bg-[#16191e] px-1 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] sm:gap-4 sm:py-3">
+              {cameras.length > 1 && (
+                <label className="relative flex min-h-14 min-w-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] hover:bg-white/10 focus-within:ring-2 focus-within:ring-primary sm:min-w-24 sm:text-xs">
+                  <SwitchCamera />
+                  Switch camera
+                  <select
+                    aria-label="Switch camera"
+                    disabled={!connected || busy}
+                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                    value={cameras.some((c) => c.deviceId === activeCamera) ? activeCamera : ""}
+                    onChange={(e) => switchInput("camera", e.target.value)}
+                  >
+                    <option value="" disabled>
+                      Choose camera
+                    </option>
+                    {cameras.map((device, i) => (
+                      <option key={device.deviceId} value={device.deviceId}>
+                        {device.label || "Camera " + (i + 1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {devices.map((d) => (
                 <button
                   className="flex min-h-14 min-w-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] hover:bg-white/10 disabled:opacity-50 sm:min-w-24 sm:text-xs"

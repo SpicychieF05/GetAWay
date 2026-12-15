@@ -20,6 +20,7 @@ import {
   type RoomView,
 } from "@/lib/rooms";
 import { AccountRequirement, useAccountDefault } from "./AccountRequirement";
+import { InterviewGuide } from "./InterviewGuide";
 import dynamic from "next/dynamic";
 const SessionsChart = dynamic(
   () => import("@/components/recruiter/SessionsChart").then((m) => m.SessionsChart),
@@ -426,7 +427,9 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
             </p>
           )}
           {notice && <p role="status">{notice}</p>}
-          {!visibleRooms?.length ? (
+          {mode === "overview" ? (
+            <InterviewGuide />
+          ) : !visibleRooms?.length ? (
             <p className="panel p-6 text-muted-foreground">
               {candidate
                 ? history
@@ -436,7 +439,7 @@ export function Rooms({ mode }: { mode: "candidate" | "overview" | "sessions" | 
             </p>
           ) : (
             <ul className="panel divide-y">
-              {visibleRooms.slice(0, mode === "overview" ? 6 : undefined).map((r) => (
+              {visibleRooms.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
                   <div className="min-w-0">
                     <h3 className="font-medium break-words">{r.title}</h3>

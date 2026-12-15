@@ -172,7 +172,8 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await Promise.all([media(host, 2), media(guest, 2)]);
     host.once("dialog", (d) => d.accept());
     await btn(host, "End session").click();
-    await see(guest, "This room has ended.");
+    await see(guest, "Thank you for joining!");
+    assert.equal(await guest.getByText("Go to dashboard").count(), 0);
     await host.getByRole("cell", { name: details.name }).waitFor();
     console.log(
       "PASS required account enforcement, one-use guest join, reload, admission and media",
@@ -188,6 +189,15 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await host.goto(base + "/recruiter/overview");
 
     await host.getByText("Daily interview time").waitFor();
+    await see(host, "Your first interview, step by step");
+    assert.equal(await host.getByText("Guest interview", { exact: true }).count(), 0);
+    const faq = btn(host, "Can I join before my candidate arrives?");
+    await faq.hover();
+    assert.equal(await faq.getAttribute("aria-expanded"), "true");
+    await host.mouse.move(0, 0);
+    await faq.focus();
+    await host.keyboard.press("Enter");
+    assert.equal(await faq.getAttribute("aria-expanded"), "true");
     const candidate = await login("candidate");
     await host.getByText("New interview", { exact: true }).last().click();
     await host.getByLabel("Interview title").fill("Frontend engineer");
@@ -296,6 +306,17 @@ const app = initializeApp({ projectId: "demo-getaway" }),
         );
       }
       await btn(p, "Close settings").click();
+      const quick = p.getByRole("combobox", { name: "Switch camera" });
+      const cameras = await quick.locator("option:not([disabled])").allTextContents();
+      assert.ok(cameras.length >= 2);
+      await quick.selectOption({ label: cameras[0] });
+      await p.waitForFunction(
+        (label) =>
+          [...document.querySelectorAll("video")].some(
+            (v) => v.srcObject?.getVideoTracks()[0]?.label === label,
+          ),
+        cameras[0],
+      );
       await media(p, 3);
     }
     console.log("Named camera and microphone switching passed");
@@ -335,13 +356,19 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await btn(host, "Share screen").click();
     await btn(host, "Settings").click();
     await btn(host, "Request monitoring").click();
+    await btn(candidate, "Decline").click();
+    await btn(host, "Request monitoring").click();
     await btn(candidate, "Allow monitoring").click();
     await host.getByText("Monitoring active", { exact: true }).waitFor();
     await candidate.evaluate(() => document.dispatchEvent(new Event("paste")));
     await host.getByRole("list", { name: "Recent browser events" }).getByText(/Paste/).waitFor();
-    await btn(host, "Pause monitoring").click();
+    assert.equal(await btn(candidate, "Pause monitoring").count(), 0);
+    await btn(candidate, "Activity sharing on").click();
+    await btn(candidate, "Stop sharing activity").click();
+    await see(host, "Monitoring off");
+    console.log("PASS optional monitoring, decline, consent and withdrawal");
     await btn(host, "Close settings").click();
-    await btn(candidate, "Pause monitoring").waitFor({ state: "hidden" });
+    await btn(candidate, "Activity sharing on").waitFor({ state: "hidden" });
     await btn(host, "Stop sharing").waitFor();
     await candidate.waitForFunction(
       () =>
@@ -389,6 +416,11 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     host.once("dialog", (d) => d.accept());
     await btn(host, "End session").click();
     await see(candidate, "Room ended");
+    await see(candidate, "Thank you for joining!");
+    assert.equal(
+      await candidate.getByRole("link", { name: "Go to dashboard" }).getAttribute("href"),
+      "/candidate",
+    );
     await see(host, "Room ended");
     await host.getByRole("cell", { name: "Asha" }).waitFor();
     assert.equal(await candidate.locator("table").count(), 0);
@@ -397,9 +429,11 @@ const app = initializeApp({ projectId: "demo-getaway" }),
     await btn(host, "Request room report").click();
     await see(host, "Coming soon");
     await host.getByRole("link", { name: "Dashboard" }).click();
-    await see(host, "Ended");
+    await see(host, "Frequently asked questions");
+    assert.equal(await host.getByText("Ended", { exact: true }).count(), 0);
     assert.equal(await candidate.locator("video").count(), 0);
     await host.goto(base + "/recruiter/sessions");
+    await see(host, "Ended");
     host.once("dialog", (d) => d.accept());
     await host
       .getByRole("listitem")

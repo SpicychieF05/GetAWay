@@ -8,7 +8,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { Brand } from "@/components/Brand";
 import { useAccount, Logout } from "@/components/account/AccountGate";
 import { RoomPin } from "./Rooms";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { accounts } from "@/lib/firebase/accounts";
 import {
@@ -133,8 +133,8 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
         const data = await requestRoom("guestStatus", { id }, guestKey);
         if (!active) return;
         if (data.terminal) {
-          setRoom(undefined);
-          setError(data.terminal);
+          setRoom(data.view);
+          setError(data.view ? "" : data.terminal);
           try {
             sessionStorage.removeItem("getaway:guest:" + id);
           } catch {}
@@ -193,7 +193,7 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
     }
   }
   const host = room?.host;
-  const ended = room && (!!room.endedAt || now >= deadline(room));
+  const ended = room && (room.status === "ended" || !!room.endedAt || now >= deadline(room));
   const left = room?.startedAt ? deadline(room) - now : Infinity;
   const warning =
     left > 0 && left <= minute
@@ -662,7 +662,37 @@ export function Lobby({ id, guestKey }: { id: string; guestKey?: string }) {
             )}
           </div>
           {ended && room.status !== "removed" ? (
-            <RoomSummary room={room} />
+            <>
+              {room.seat === "candidate" && room.startedAt && (
+                <section role="status" className="panel flex flex-wrap items-center gap-4 p-5">
+                  <svg aria-hidden="true" viewBox="0 0 54 54" className="size-12">
+                    <circle cx="27" cy="27" r="24" fill="#61e2c0" />
+                    <path
+                      d="m15 27 8 8 16-17"
+                      fill="none"
+                      stroke="#142824"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <div className="min-w-0 flex-1 basis-52">
+                    <h2 className="section-title">Thank you for joining!</h2>
+                    <p className="description">
+                      {guestKey
+                        ? "This room has ended. You can close this tab."
+                        : "Your interview has ended. You can find it in your history."}
+                    </p>
+                  </div>
+                  {!guestKey && (
+                    <Link href="/candidate" className={buttonVariants()}>
+                      Go to dashboard
+                    </Link>
+                  )}
+                </section>
+              )}
+              <RoomSummary room={room} />
+            </>
           ) : terminal ? (
             <p className="panel p-6">
               {room.status === "removed"

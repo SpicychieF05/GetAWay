@@ -49,7 +49,7 @@ For local end-to-end testing, run Firebase emulators and a loopback-only LiveKit
 
 Joining video requests fullscreen. When screen sharing is required, enter fullscreen first, then open the screen picker. Browsers control fullscreen availability and allow participants to exit. The in-call fullscreen button restores it.
 
-The host can request live browser monitoring. After the candidate accepts, the host sees focus, visibility, clipboard-action, context-menu and fullscreen events. The latest 100 observations stay in the host’s call view. Leaving the call clears them. Clipboard contents are never included.
+The host can request live browser monitoring. After the candidate accepts, the host sees focus, visibility, clipboard-action, context-menu and fullscreen events. The latest 100 observations stay in the host’s call view. Leaving the call clears them. Clipboard contents are never included. Candidates can decline or use Sharing activity to stop alerts without leaving the call. When multiple cameras are available, Switch camera in the call toolbar lists the detected inputs.
 
 ## LiveKit connectivity test
 
